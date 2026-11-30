@@ -1,0 +1,6148 @@
+(function () {
+  "use strict";
+
+  var KEY = "soloSystem.v1";
+  var DAY_MS = 864e5;
+
+  var BOSS_CATS = ["str", "int", "vit", "agi", "sen", "wlt", "all"];
+  var BOSS_REWARD_ATTR = 200;
+  var BOSS_REWARD_ALL = 500;
+  var BOSS_PENALTY = 100;
+
+  var BOSS_COLORS = {
+    str: "#EF4444",
+    int: "#60A5FA",
+    vit: "#22C55E",
+    agi: "#F59E0B",
+    sen: "#A78BFA",
+    wlt: "#FACC15",
+    all: "#F472B6"
+  };
+
+  var BOSS_NAMES = {
+    str: ["The Iron Colossus", "The Crimson Berserker", "The Titan of Ruin", "The Stonebreaker", "The Warlord of Embers", "The Unbroken Juggernaut"],
+    int: ["The Forgotten Sage", "The Mind Devourer", "The Oracle of Chaos", "The Archivist of Ruin", "The Whispering Scholar", "The Riddle King"],
+    vit: ["The Abyssal Warden", "The Endless Pursuer", "The Beast of Endurance", "The Ironlung Hydra", "The Wraith of the Long Road", "The Heartless Stalker"],
+    agi: ["The Phantom Striker", "The Crimson Predator", "The Silent Hunter", "The Windcutter", "The Blur of Thorns", "The Razor Dancer"],
+    sen: ["The Watcher of Shadows", "The Illusionist", "The Eye of Deception", "The Mirage Weaver", "The Sleepless Seer", "The Veil Keeper"],
+    wlt: ["The Golden Tyrant", "The Greedy Monarch", "The Collector of Ruins", "The Vault Dragon", "The Gilded Serpent", "The Coinbound Lich"],
+    all: ["The Sovereign of Destruction", "The Eternal Devourer", "The Monarch of the Abyss", "The Throne of Calamity", "The Shadow Sovereign", "The Herald of the End"]
+  };
+  var MAX_TAGS = 5;
+
+  var REPS = [
+    ["once", "Normal"],
+    ["daily", "Daily"],
+    ["weekly", "Weekly"]
+  ];
+
+  var REP_LONG = {
+    once: "Normal (once)",
+    daily: "Daily (every day)",
+    weekly: "Weekly (pick days)"
+  };
+
+  var WEEKDAYS = [
+    [1, "Mon"],
+    [2, "Tue"],
+    [3, "Wed"],
+    [4, "Thu"],
+    [5, "Fri"],
+    [6, "Sat"],
+    [0, "Sun"]
+  ];
+
+  var DAILY_XP = 10;
+  var DAILY_PENALTY = 50;
+  var DAILY_MAX = 6;
+  var MAX_PENALTY_DAYS = 7;
+  var OVERDUE_PENALTY = 25;
+
+  var FREEZE_MAX = 2;
+  var SOLDIER_PCT = 0.5; // EXP boost (in %) each normal soldier gives
+  var SOLDIER_QUOTA = 5; // quests needed to raise one soldier
+  var SOLDIER_MAX = 200; // the army can't grow past this
+  var SOLDIER_PAGE = 60;
+  var ELITE_EVERY = 25; // normal soldiers needed per elite shadow
+  var ELITE_TRIES = 3; // extraction attempts (the last one always works)
+  var BACKUP_DAYS = 7;
+  var BACKUP_SNOOZE_DAYS = 2;
+
+  var TRAIN_RATE = 1;
+  var TRAIN_CAP = 60;
+  var TRAIN_MIN = 5;
+  var TRAIN_MAX = 180;
+  var TRAIN_PRESETS = [15, 25, 30, 45, 60];
+
+  var MONEY_OUT = ["School", "Personal", "Gym", "Other"];
+  var MONEY_IN = ["Allowance", "Freelance", "Other"];
+  var WALLETS = [["phys", "Physical"], ["dig", "Digital"]];
+
+  var ATTRS = [
+    ["str", "Strength"],
+    ["int", "Intelligence"],
+    ["vit", "Vitality"],
+    ["agi", "Agility"],
+    ["sen", "Sense"],
+    ["wlt", "Wealth"]
+  ];
+
+  var STARTER = [
+    ["str", "Iron Body", "Workout"],
+    ["int", "Path of Knowledge", "Read for 10 minutes"],
+    ["vit", "Trial of Endurance", "Walk for 30 minutes"],
+    ["agi", "Combat Reflexes", "Practice boxing for 15 minutes"],
+    ["sen", "Silent Observation", "Stare at a wall for 10 minutes"],
+    ["wlt", "Financial Awareness", "Track your money"]
+  ];
+
+  var DIFF = { easy: 10, normal: 20, hard: 40, epic: 100 };
+
+  var DORDER = ["E", "D", "C", "B", "A", "S"];
+
+  var RANKS = [
+    [1, "E"],
+    [10, "D"],
+    [20, "C"],
+    [35, "B"],
+    [50, "A"],
+    [75, "S"]
+  ];
+
+  var TRIAL_XP = { D: 100, C: 200, B: 400, A: 800, S: 1500 };
+  var TRIAL_KINDS = ["q", "streak", "dailies"];
+
+  var TRIALS = {
+    D: { q: 3, streak: 3 },
+    C: { q: 6, streak: 5 },
+    B: { q: 10, streak: 7 },
+    A: { q: 15, streak: 14 },
+    S: { q: 25, streak: 30 }
+  };
+
+  var ELITES = [
+    { id: "igris", name: "Igris", role: "Knight commander", attr: "str", pct: 5 },
+    { id: "iron", name: "Iron", role: "Heavy warrior", attr: "sen", pct: 5 },
+    { id: "tank", name: "Tank", role: "Ice bear brute", attr: "vit", pct: 5 },
+    { id: "tusk", name: "Tusk", role: "Orc mage", attr: "int", pct: 5 },
+    { id: "greed", name: "Greed", role: "Hunter turned general", attr: "wlt", pct: 5 },
+    { id: "kaisel", name: "Kaisel", role: "Wyvern of the skies", attr: "agi", pct: 5 },
+    { id: "beru", name: "Beru", role: "The Ant King", pct: 5 },
+    { id: "bellion", name: "Bellion", role: "Grand Marshal", pct: 10, gift: true }
+  ];
+
+  var DLOG_DAYS = 400;
+  var REBIRTH_LEVEL = 100;
+  var BOSS_LEVEL = 5; // level that unlocks Boss Fights
+  var REBIRTH_PCT = 10; // EXP boost (in %) per rebirth
+  var REBIRTH_MAX = 10; // rebirths that still add boost (10 x 10% = +100% cap)
+
+  var TITLE_ATTR = { str: "Titan", int: "Sage", vit: "Ironlung", agi: "Windrunner", sen: "All-Seeing", wlt: "Golden Hand" };
+
+  // Each title: pct = EXP boost while worn, attr = only boosts tasks tagged with that attribute.
+  var TITLES = [
+    { id: "streak7", name: "Week Warrior", pct: 5, need: 7, unit: "days", desc: "Reach a 7-day streak", val: function () { return S.longest; } },
+    { id: "streak30", name: "Unbroken", pct: 10, need: 30, unit: "days", desc: "Reach a 30-day streak", val: function () { return S.longest; } },
+    { id: "streak100", name: "Eternal Flame", pct: 15, need: 100, unit: "days", desc: "Reach a 100-day streak", val: function () { return S.longest; } },
+    { id: "lv10", name: "Awakened", pct: 5, need: 10, desc: "Reach level 10", val: function () { return S.level; } },
+    { id: "lv25", name: "Veteran Hunter", pct: 8, need: 25, desc: "Reach level 25", val: function () { return S.level; } },
+    { id: "lv50", name: "Elite Hunter", pct: 12, need: 50, desc: "Reach level 50", val: function () { return S.level; } },
+    { id: "dy50", name: "Disciplined", pct: 5, need: 50, desc: "Complete 50 dailies", val: function () { return S.doneDy; } },
+    { id: "dy250", name: "Routine Master", pct: 8, need: 250, desc: "Complete 250 dailies", val: function () { return S.doneDy; } },
+    { id: "flaw7", name: "Flawless", pct: 8, need: 7, unit: "days", desc: "Clear every due daily on 7 different days", val: function () { return perfectDays(); } },
+    { id: "flaw30", name: "Immaculate", pct: 12, need: 30, unit: "days", desc: "Clear every due daily on 30 different days", val: function () { return perfectDays(); } },
+    { id: "q25", name: "Quest Taker", pct: 5, need: 25, desc: "Complete 25 quests", val: function () { return S.doneQ; } },
+    { id: "q100", name: "Quest Master", pct: 8, need: 100, desc: "Complete 100 quests", val: function () { return S.doneQ; } },
+    { id: "dg1", name: "Gate Breaker", pct: 5, need: 1, desc: "Clear a rank-up dungeon", val: function () { return S.doneD; } },
+    { id: "dg3", name: "Dungeon Crawler", pct: 10, need: 3, desc: "Clear 3 rank-up dungeons", val: function () { return S.doneD; } },
+    { id: "boss1", name: "Boss Slayer", pct: 5, need: 1, desc: "Defeat a boss", val: function () { return S.boss.hist.length; } },
+    { id: "boss5", name: "Monarch Hunter", pct: 10, need: 5, desc: "Defeat 5 bosses", val: function () { return S.boss.hist.length; } },
+    { id: "train10", name: "Iron Will", pct: 8, need: 600, unit: "min", desc: "Train for 10 hours (timer or logged time)", val: function () { return Math.floor((S.train.total || 0) / 60); } },
+    { id: "bank50", name: "Bookkeeper", pct: 5, attr: "wlt", need: 50, desc: "Log 50 money transactions", val: function () { return S.money.tx.length; } },
+    { id: "budget", name: "Penny Pincher", pct: 10, attr: "wlt", need: 1, unit: "month", desc: "Finish a full month within every budget", val: function () { return budgetMonths(); } }
+  ];
+
+  ATTRS.forEach(function (a) {
+    TITLES.push({
+      id: "at_" + a[0],
+      name: TITLE_ATTR[a[0]],
+      pct: 12,
+      attr: a[0],
+      need: 10,
+      desc: "Reach " + a[1] + " level 10",
+      val: function () {
+        return S.attrs[a[0]];
+      }
+    });
+  });
+
+  var PAGES = [
+    ["dashboard", "Dashboard"],
+    ["daily", "Daily"],
+    ["quests", "Quests"],
+    ["dungeons", "Dungeons"],
+    ["bosses", "Boss Fights"],
+    ["attributes", "Attributes"],
+    ["arise", "Arise"],
+    ["titles", "Titles"],
+    ["rebirth", "Rebirth"],
+    ["money", "Money"],
+    ["statistics", "Statistics"],
+    ["settings", "Settings"]
+  ];
+
+  var S = load();
+  var flashId = null;
+  var ariseView = "normal";
+  var ariseShown = SOLDIER_PAGE;
+  var foldOpen = { q: false, d: false };
+  var moneyMonth = null;
+  var moneyFilter = "all";
+  var moneyWallet = "all";
+  var tagFilter = null;
+  var questTab = "once";
+  var AC = null;
+
+  var SFX = {
+    tick: [[660, 0, 0.06, "square", 0.03]],
+    step: [[880, 0, 0.05, "triangle", 0.05]],
+    done: [[523, 0, 0.1], [784, 0.09, 0.16]],
+    undo: [[440, 0, 0.1], [330, 0.09, 0.14]],
+    error: [[180, 0, 0.18, "sawtooth", 0.05]],
+    attr: [[659, 0, 0.1], [880, 0.08, 0.1], [1175, 0.16, 0.2]],
+    level: [[392, 0, 0.14], [523, 0.12, 0.14], [659, 0.24, 0.14], [784, 0.36, 0.3]],
+    clear: [
+      [330, 0, 0.15, "square", 0.05],
+      [392, 0.14, 0.15, "square", 0.05],
+      [523, 0.28, 0.15, "square", 0.05],
+      [659, 0.42, 0.15, "square", 0.05],
+      [784, 0.56, 0.4, "sine", 0.09]
+    ]
+  };
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  function today() {
+    return localDay(0);
+  }
+
+  function yesterday() {
+    return localDay(-1);
+  }
+
+  function keyOf(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  function localDay(offset) {
+    var d = new Date();
+    d.setDate(d.getDate() + (offset || 0));
+    return keyOf(d);
+  }
+
+  function dueInfo(q) {
+    if (!q.due) return null;
+    if (q.done) return { cls: "", text: "Due " + q.due };
+
+    var diff = Math.round((new Date(q.due + "T00:00:00") - new Date(localDay(0) + "T00:00:00")) / 864e5);
+
+    if (diff < 0) return { cls: "over", text: "Overdue by " + -diff + (diff === -1 ? " day" : " days") };
+    if (diff === 0) return { cls: "soon", text: "Due today" };
+    if (diff === 1) return { cls: "soon", text: "Due tomorrow" };
+    return { cls: diff <= 3 ? "soon" : "", text: "Due in " + diff + " days" };
+  }
+
+  function dueBadge(q) {
+    var info = dueInfo(q);
+    var out = info ? '<span class="due' + (info.cls ? " " + info.cls : "") + '">' + info.text + "</span>" : "";
+
+    if (q.pen) out += ' <span class="due over">Late penalty -' + q.pen.xp + " EXP</span>";
+    return out;
+  }
+
+  function repOf(q) {
+    return q.rep === "daily" || q.rep === "weekly" ? q.rep : "once";
+  }
+
+  function isRecurring(q) {
+    return repOf(q) !== "once";
+  }
+
+  function todayDow() {
+    return new Date().getDay();
+  }
+
+  function dayName(n) {
+    var found = WEEKDAYS.find(function (d) {
+      return d[0] === n;
+    });
+    return found ? found[1] : "";
+  }
+
+  function cleanDays(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (n) {
+      if (typeof n === "number" && n >= 0 && n <= 6 && n % 1 === 0 && out.indexOf(n) < 0) out.push(n);
+    });
+    return out;
+  }
+
+  function daysLabel(days) {
+    return WEEKDAYS.filter(function (d) {
+      return days.indexOf(d[0]) >= 0;
+    })
+      .map(function (d) {
+        return d[1];
+      })
+      .join(", ");
+  }
+
+  function availableToday(q) {
+    return repOf(q) !== "weekly" || (q.days || []).indexOf(todayDow()) >= 0;
+  }
+
+  function nextDayText(q) {
+    var dow = todayDow();
+
+    for (var i = 1; i <= 7; i++) {
+      var n = (dow + i) % 7;
+      if ((q.days || []).indexOf(n) >= 0) {
+        return i === 1 ? "tomorrow" : i === 7 ? "next " + dayName(n) : dayName(n);
+      }
+    }
+
+    return "";
+  }
+
+  function repBadge(q) {
+    var r = repOf(q);
+    if (r === "once") return questTab === "all" ? '<span class="due">Normal</span> ' : "";
+    if (r === "daily") return '<span class="due">Repeats daily</span> ';
+
+    var out = '<span class="due">Weekly · ' + daysLabel(q.days || []) + "</span> ";
+    if (!q.done && !availableToday(q)) out += '<span class="due soon">Next: ' + nextDayText(q) + "</span> ";
+    return out;
+  }
+
+  function dayKeyAdd(key, n) {
+    var d = new Date(key + "T00:00:00");
+    d.setDate(d.getDate() + n);
+    return keyOf(d);
+  }
+
+  function dowOf(key) {
+    return new Date(key + "T00:00:00").getDay();
+  }
+
+  function weekStart(key) {
+    var d = new Date(key + "T00:00:00");
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return keyOf(d);
+  }
+
+  function dailyDue(d, key) {
+    return d.rep !== "weekly" || (d.days || []).indexOf(dowOf(key)) >= 0;
+  }
+
+  function dailyActive(d) {
+    return d.done || availableToday(d);
+  }
+
+  function schedOptions(sel) {
+    return (
+      '<option value="daily"' + (sel !== "weekly" ? " selected" : "") + ">Every day</option>" +
+      '<option value="weekly"' + (sel === "weekly" ? " selected" : "") + ">Pick days</option>"
+    );
+  }
+
+  function isRest(key) {
+    return S.rest.indexOf(key) >= 0;
+  }
+
+  // True when every day strictly between `from` and `to` was a rest day,
+  // so a streak that ended on `from` can carry on at `to`.
+  function bridged(from, to) {
+    if (!from) return false;
+    if (from >= to) return true;
+
+    var k = dayKeyAdd(from, 1);
+    for (var i = 0; i < 400 && k < to; i++) {
+      if (!isRest(k)) return false;
+      k = dayKeyAdd(k, 1);
+    }
+
+    return true;
+  }
+
+  function grantFreeze() {
+    var wk = weekStart(today());
+    var f = S.freeze;
+    if (f.wk >= wk) return;
+
+    var weeks = Math.max(1, Math.round((Date.parse(wk) - Date.parse(f.wk)) / (7 * DAY_MS)));
+    var before = f.n;
+
+    f.n = Math.min(FREEZE_MAX, f.n + weeks);
+    f.wk = wk;
+    if (f.n > before) toast("[SYSTEM] New week: rest day token earned (" + f.n + "/" + FREEZE_MAX + ")");
+  }
+
+  function toggleRest() {
+    var t = today();
+
+    if (isRest(t)) {
+      S.rest = S.rest.filter(function (k) {
+        return k !== t;
+      });
+      S.freeze.n = Math.min(FREEZE_MAX, S.freeze.n + 1);
+      toast("[SYSTEM] Rest day cancelled · token returned");
+      sfx("undo");
+    } else {
+      if (S.freeze.n < 1) {
+        toast("[ERROR] No rest day tokens left");
+        return;
+      }
+
+      S.freeze.n--;
+      S.rest.push(t);
+      S.rest = S.rest.slice(-30);
+      toast("[REST] Rest day active · today’s dailies can’t cost EXP");
+      sfx("done");
+    }
+
+    save();
+    render();
+  }
+
+  function restCard() {
+    var on = isRest(today());
+    var n = S.freeze.n;
+
+    return (
+      '<div class="card">' +
+        '<div class="row" style="justify-content: space-between">' +
+          '<span class="lbl">Rest day</span>' +
+          '<b class="mono" style="color: var(--cy)">' + n + " / " + FREEZE_MAX + " tokens</b>" +
+        "</div>" +
+        '<p class="mono" style="color: ' + (on ? "var(--ok)" : "var(--tx2)") + '; font-size: 13px; margin: 8px 0">' +
+          (on
+            ? "[ REST DAY ACTIVE ] Nothing you leave undone today costs EXP, and your streak is safe. Cancel to get the token back."
+            : "Sick, travelling, or wiped out? Spend a token to skip today’s penalty and keep your streak. You earn 1 token every Monday (max " + FREEZE_MAX + "). Use it before midnight.") +
+        "</p>" +
+        '<button class="btn" id="dyrest"' + (!on && !n ? " disabled" : "") + ">" + (on ? "Cancel rest day" : "Use rest day today") + "</button>" +
+      "</div>"
+    );
+  }
+
+  function backupBase() {
+    return S.backup.last || Date.parse(S.created) || Date.now();
+  }
+
+  function backupDue() {
+    var b = S.backup;
+    var now = Date.now();
+    if (!b.on || (b.snooze && now < b.snooze)) return false;
+    return now - backupBase() >= BACKUP_DAYS * DAY_MS;
+  }
+
+  function backupText() {
+    if (!S.backup.last) return "You haven’t exported a backup yet.";
+
+    var days = Math.floor((Date.now() - S.backup.last) / DAY_MS);
+    return "Last backup: " + (days < 1 ? "today" : days === 1 ? "yesterday" : days + " days ago") + ".";
+  }
+
+  function backupBanner() {
+    if (!backupDue()) return "";
+
+    return (
+      '<div class="card" style="border-color: var(--warn)">' +
+        '<div class="lbl" style="color: var(--warn)">[ BACKUP ]</div>' +
+        '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 8px 0">' +
+          backupText() + " Your progress lives only in this browser, so clearing site data would erase it." +
+        "</p>" +
+        '<div class="row">' +
+          '<button class="btn" id="bkn">Export now</button>' +
+          '<button class="btn" id="bkl">Remind me later</button>' +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function exportBackup() {
+    S.backup.last = Date.now();
+    S.backup.snooze = 0;
+    save();
+
+    var blob = new Blob([JSON.stringify(S, null, 2)], { type: "application/json" });
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "solo-system-backup-" + today() + ".json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () {
+      URL.revokeObjectURL(link.href);
+    }, 1000);
+
+    toast("[SYSTEM] Backup exported");
+    render();
+  }
+
+  var BASE_TITLE = document.title;
+  var titleAlert = "";
+  var installEvt = null;
+
+  function notifySupported() {
+    return "Notification" in window;
+  }
+
+  function notifyStatus() {
+    if (!notifySupported()) return "This browser can’t show notifications.";
+    if (Notification.permission === "granted") return "Notifications are allowed.";
+    if (Notification.permission === "denied") return "Notifications are blocked. Allow them in your browser’s site settings.";
+    return "You’ll be asked for permission the first time you start a timer.";
+  }
+
+  function askNotify(cb) {
+    if (!S.notify || !notifySupported() || Notification.permission !== "default") return;
+
+    var fired = false;
+    var done = function () {
+      if (fired) return;
+      fired = true;
+      if (cb) cb();
+    };
+
+    try {
+      var r = Notification.requestPermission(done);
+      if (r && r.then) r.then(done, done);
+    } catch (e) {}
+  }
+
+  function alertTimer(title, body) {
+    titleAlert = "⏰ " + title + " · " + BASE_TITLE;
+    document.title = titleAlert;
+
+    if (!S.notify || !notifySupported() || Notification.permission !== "granted") return;
+    if (!document.hidden && document.hasFocus && document.hasFocus()) return;
+
+    var opts = {
+      body: body,
+      tag: "system-timer",
+      renotify: true,
+      vibrate: [200, 100, 200],
+      icon: "icons/icon-192.png",
+      badge: "icons/icon-192.png"
+    };
+
+    var plain = function () {
+      try {
+        new Notification(title, opts);
+      } catch (e) {}
+    };
+
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+        navigator.serviceWorker.getRegistration().then(function (reg) {
+          if (reg && reg.showNotification) reg.showNotification(title, opts);
+          else plain();
+        }, plain);
+        return;
+      }
+    } catch (e) {}
+
+    plain();
+  }
+
+  function clearTitleAlert() {
+    if (!titleAlert) return;
+    titleAlert = "";
+    tickTimer();
+  }
+
+  function installCard() {
+    var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone;
+    if (standalone) return "";
+
+    return (
+      '<div class="card">' +
+        '<div class="lbl" style="margin-bottom: 8px">Install app</div>' +
+        (installEvt
+          ? '<button class="btn" id="pwa">Install The System</button>'
+          : '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 0">' +
+              "Chrome or Edge: use the install icon in the address bar. iPhone: Share, then Add to Home Screen. " +
+              "Installing and offline use need https (or localhost)." +
+            "</p>") +
+      "</div>"
+    );
+  }
+
+  // ---------- shadow army ----------
+  function soldierPct() {
+    return S.soldiers.length * SOLDIER_PCT;
+  }
+
+  function pctText(n) {
+    return String(+n.toFixed(1));
+  }
+
+  function newSoldiers() {
+    return S.soldiers.filter(function (s) {
+      return !s.name;
+    }).length;
+  }
+
+  function findSoldier(id) {
+    return S.soldiers.find(function (s) {
+      return s.id === id;
+    });
+  }
+
+  function questProg() {
+    return S.qCount % SOLDIER_QUOTA;
+  }
+
+  function questsToNext() {
+    return SOLDIER_QUOTA - questProg();
+  }
+
+  function armyFull() {
+    return S.soldiers.length >= SOLDIER_MAX;
+  }
+
+  function summonSoldier(q, keys) {
+    var s = { id: S.nextSd++, name: "", qt: String(q.t).slice(0, 80), qd: q.d, qa: keys.slice(), at: today(), ts: Date.now() };
+    S.soldiers.push(s);
+    return s;
+  }
+
+  function removeSoldier(id) {
+    S.soldiers = S.soldiers.filter(function (s) {
+      return s.id !== id;
+    });
+  }
+
+  function nameSoldier(id, name) {
+    var s = findSoldier(id);
+    if (!s) return false;
+    s.name = String(name || "").trim().slice(0, 24);
+    return true;
+  }
+
+  function soldierChip() {
+    var n = S.soldiers.length;
+    return n ? ' <span class="due">Shadow Army · ' + n + " · +" + pctText(soldierPct()) + "% EXP</span>" : "";
+  }
+
+  function soldierOrigin(s) {
+    return (
+      s.at +
+      (s.qd ? " · " + s.qd + " quest" : "") +
+      (s.qa.length ? " · " + s.qa.map(attrName).join(", ") : "")
+    );
+  }
+
+  function soldierRow(s) {
+    return (
+      '<div class="q' + (s.name ? "" : " worn") + '">' +
+        '<div class="qt">' + (s.name ? esc(s.name) : "Unnamed shadow") +
+          (s.name ? "" : ' <span class="pill" style="color: var(--cy)">NEW</span>') +
+          "<small>Origin: " + esc(s.qt) + "</small>" +
+          '<span class="mono desc">' + esc(soldierOrigin(s)) + "</span>" +
+        "</div>" +
+        '<span class="pill mono">+' + pctText(SOLDIER_PCT) + "% EXP</span>" +
+        '<button class="btn sm" data-sdname="' + s.id + '">' + (s.name ? "Details" : "Name it") + "</button>" +
+      "</div>"
+    );
+  }
+
+  function openSoldier(id) {
+    var s = findSoldier(id);
+    if (!s) return;
+
+    var d = openDialog(
+      '<form id="sdf" class="stack">' +
+        '<div class="lbl">Shadow soldier</div>' +
+        '<input id="sdn" maxlength="24" placeholder="Name your soldier" value="' + esc(s.name) + '">' +
+        '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 0">Origin: ' + esc(s.qt) + "</p>" +
+        '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 0">Raised from a quest on ' + esc(soldierOrigin(s)) + "</p>" +
+        '<p class="mono" style="color: var(--ok); font-size: 13px; margin: 0">+' + pctText(SOLDIER_PCT) + "% EXP on dailies, quests and training</p>" +
+        '<div class="row">' +
+          '<button class="btn">Save name</button>' +
+          '<button type="button" class="btn red" id="sdx">Close</button>' +
+        "</div>" +
+      "</form>",
+      false
+    );
+
+    $("sdx").onclick = function () {
+      d.close();
+    };
+
+    $("sdf").onsubmit = function (e) {
+      e.preventDefault();
+      nameSoldier(id, $("sdn").value);
+      save();
+      d.close();
+      toast(s.name ? "[ARISE] Named “" + s.name + "”" : "[ARISE] Soldier left unnamed");
+      render();
+    };
+  }
+
+  // ---------- elite (main) shadows ----------
+  function eliteOf(id) {
+    return ELITES.find(function (e) {
+      return e.id === id;
+    });
+  }
+
+  function eliteLabel(e) {
+    return "+" + e.pct + "% EXP · " + (e.attr ? attrName(e.attr) : "everything");
+  }
+
+  function ownedElites() {
+    return ELITES.filter(function (e) {
+      return S.elites[e.id] && S.elites[e.id].state === "owned";
+    }).length;
+  }
+
+  function readyElites() {
+    return ELITES.filter(function (e) {
+      return S.elites[e.id] && S.elites[e.id].state === "ready";
+    }).length;
+  }
+
+  function ariseBadge() {
+    return newSoldiers() + readyElites();
+  }
+
+  function updateElites() {
+    S.soldierPeak = Math.max(S.soldierPeak, S.soldiers.length);
+
+    var n = Math.min(ELITES.length, Math.floor(S.soldierPeak / ELITE_EVERY));
+    var fresh = 0;
+
+    for (var i = 0; i < n; i++) {
+      if (S.elites[ELITES[i].id]) continue;
+      S.elites[ELITES[i].id] = { state: "ready", tries: 0, at: "" };
+      fresh++;
+    }
+
+    if (!fresh) return;
+
+    save();
+    toast(
+      fresh === 1
+        ? "[ARISE] An elite shadow is ready for extraction! Open the Arise tab."
+        : "[ARISE] " + fresh + " elite shadows are ready for extraction! Open the Arise tab."
+    );
+    sfx("attr");
+  }
+
+  // One extraction attempt. The last attempt always succeeds; gifts need only one.
+  function extractAttempt(id) {
+    var def = eliteOf(id);
+    var e = S.elites[id];
+    if (!def || !e || e.state !== "ready") return null;
+
+    e.tries = def.gift ? ELITE_TRIES : e.tries + 1;
+
+    if (e.tries >= ELITE_TRIES) {
+      e.state = "owned";
+      e.at = today();
+      return { ok: true, tries: e.tries };
+    }
+
+    return { ok: false, tries: e.tries };
+  }
+
+  function eliteCard(def, idx) {
+    var e = S.elites[def.id];
+    var need = (idx + 1) * ELITE_EVERY;
+
+    if (e && e.state === "owned") {
+      return (
+        '<div class="q">' +
+          '<div class="qt">' + esc(def.name) + ' <span class="pill" style="color: var(--ok)">Elite</span>' +
+            "<small>" + esc(def.role) + "</small>" +
+            '<span class="mono desc">Extracted ' + e.at + " · rose at " + need + " soldiers</span>" +
+          "</div>" +
+          '<span class="pill mono">' + esc(eliteLabel(def)) + "</span>" +
+        "</div>"
+      );
+    }
+
+    if (e) {
+      return (
+        '<div class="q worn">' +
+          '<div class="qt">' + esc(def.name) + ' <span class="pill" style="color: var(--cy)">READY</span>' +
+            "<small>" + esc(def.role) + "</small>" +
+            '<span class="mono desc">' + (def.gift ? "A gift from the old Shadow Monarch’s army" : "Attempt " + (e.tries + 1) + " of " + ELITE_TRIES) + "</span>" +
+          "</div>" +
+          '<button class="btn" data-xtr="' + def.id + '">' + (def.gift ? "Accept" : "Extract") + "</button>" +
+        "</div>"
+      );
+    }
+
+    var have = Math.min(S.soldierPeak, need);
+
+    return (
+      '<div class="q locked">' +
+        '<div class="qt">???' +
+          "<small>Unlocks at " + need + " soldiers</small>" +
+          '<span class="mono desc">' + have + " / " + need + "</span>" +
+          '<span class="gbar"><i style="width: ' + Math.round((have / need) * 100) + '%"></i></span>' +
+        "</div>" +
+        '<span class="pill">Locked</span>' +
+      "</div>"
+    );
+  }
+
+  function openExtract(id) {
+    var def = eliteOf(id);
+    var e = S.elites[id];
+    if (!def || !e || e.state !== "ready") return;
+
+    var timers = [];
+    var busy = false;
+    var won = false;
+
+    var d = openDialog(
+      '<div class="stack">' +
+        '<div class="lbl">[ SHADOW EXTRACTION ]</div>' +
+        '<div class="xname">' + esc(def.name) + "</div>" +
+        '<div class="xdots" id="xdots"></div>' +
+        '<p class="mono xmsg" id="xmsg"></p>' +
+        '<div class="row">' +
+          '<button class="btn" id="xgo"></button>' +
+          '<button type="button" class="btn red" id="xcl">Close</button>' +
+        "</div>" +
+      "</div>",
+      false
+    );
+
+    function paint(msg, cls, btn) {
+      var dots = [];
+      if (!def.gift) {
+        for (var i = 0; i < ELITE_TRIES; i++) dots.push(i < e.tries ? (won && i === e.tries - 1 ? "✓" : "✕") : "○");
+      }
+
+      $("xdots").textContent = dots.join(" ");
+      $("xmsg").textContent = msg;
+      $("xmsg").className = "mono xmsg " + (cls || "");
+      $("xgo").textContent = btn;
+      $("xgo").disabled = cls === "busy";
+      $("xcl").disabled = cls === "busy";
+    }
+
+    function idle() {
+      paint(
+        def.gift
+          ? "The old Shadow Monarch’s marshal waits for your answer."
+          : "A shadow waits in the dark. Attempt " + (e.tries + 1) + " of " + ELITE_TRIES + ".",
+        "",
+        def.gift ? "Accept" : e.tries ? "Try again" : "Extract"
+      );
+    }
+
+    idle();
+
+    $("xcl").onclick = function () {
+      d.close();
+    };
+
+    $("xgo").onclick = function () {
+      if (busy) return;
+
+      if (won) {
+        d.close();
+        return;
+      }
+
+      busy = true;
+      sfx("tick");
+      paint(def.gift ? "Bellion kneels…" : "Extracting…", "busy", "…");
+
+      timers.push(
+        setTimeout(function () {
+          busy = false;
+          var r = extractAttempt(id);
+          save();
+
+          if (!r) {
+            d.close();
+            return;
+          }
+
+          if (r.ok) {
+            won = true;
+            sfx("clear");
+            toast("[ARISE] " + def.name + " joined your army · " + eliteLabel(def));
+            paint(
+              def.gift ? "Bellion kneels and acknowledges you as the Shadow Monarch." : def.name + " rises. ARISE.",
+              "win",
+              "Done"
+            );
+          } else {
+            sfx("error");
+            paint(
+              r.tries === 1 ? "FAILED. The shadow resists." : "FAILED. It is wavering… one attempt left.",
+              "fail",
+              "Try again"
+            );
+          }
+        }, 1700)
+      );
+    };
+
+    d.addEventListener(
+      "close",
+      function () {
+        timers.forEach(clearTimeout);
+        render();
+      },
+      { once: true }
+    );
+  }
+
+  // ---------- titles ----------
+  function titleOf(id) {
+    return TITLES.find(function (t) {
+      return t.id === id;
+    });
+  }
+
+  function wornTitle() {
+    return S.title && S.titles[S.title] ? titleOf(S.title) : null;
+  }
+
+  function boostFor(keys) {
+    var t = wornTitle();
+    var pct = soldierPct() + rebirthPct();
+    if (t && (!t.attr || keys.indexOf(t.attr) >= 0)) pct += t.pct;
+
+    var best = 0;
+    ELITES.forEach(function (e) {
+      if (!S.elites[e.id] || S.elites[e.id].state !== "owned") return;
+      if (!e.attr) pct += e.pct;
+      else if (keys.indexOf(e.attr) >= 0 && e.pct > best) best = e.pct;
+    });
+
+    return pct + best;
+  }
+
+  function boostXp(xp, keys) {
+    var pct = boostFor(keys);
+    return pct ? Math.round((xp * pct) / 100) : 0;
+  }
+
+  function boostLabel(t) {
+    return "+" + t.pct + "% EXP" + (t.attr ? " · " + attrName(t.attr) : "");
+  }
+
+  function titleChip() {
+    var t = wornTitle();
+    return t ? ' <span class="due" title="' + esc(boostLabel(t)) + '">' + esc(t.name) + " · " + esc(boostLabel(t)) + "</span>" : "";
+  }
+
+  function perfectDays() {
+    var n = 0;
+
+    Object.keys(S.dlog).forEach(function (k) {
+      var e = S.dlog[k];
+      if (e[1] > 0 && e[0] >= e[1]) n++;
+    });
+
+    var live = S.dailies.filter(dailyActive);
+    if (!S.dlog[today()] && live.length && live.every(function (d) { return d.done; })) n++;
+    return n;
+  }
+
+  function updateTitles() {
+    var fresh = [];
+
+    TITLES.forEach(function (t) {
+      if (S.titles[t.id]) return;
+      if (t.val() >= t.need) {
+        S.titles[t.id] = today();
+        fresh.push(t);
+      }
+    });
+
+    if (!fresh.length) return;
+
+    save();
+    toast(
+      fresh.length === 1
+        ? "[TITLE] Unlocked: " + fresh[0].name + " · " + boostLabel(fresh[0]) + " when worn"
+        : "[TITLE] " + fresh.length + " titles unlocked. Wear one on the Titles page."
+    );
+    sfx("attr");
+  }
+
+  function wearTitle(id) {
+    if (id && !S.titles[id]) return;
+
+    S.title = id || null;
+    var t = id ? titleOf(id) : null;
+
+    toast(t ? "[TITLE] Now wearing " + t.name + " · " + boostLabel(t) : "[SYSTEM] Title removed");
+    sfx(t ? "attr" : "tick");
+    save();
+    render();
+  }
+
+  function titleRow(r, worn) {
+    var t = r.t;
+    var on = !!worn && worn.id === t.id;
+    var unit = t.unit ? " " + t.unit : "";
+
+    var prog = r.got
+      ? '<span class="mono desc">Unlocked ' + r.got + "</span>"
+      : '<span class="mono desc">' + Math.min(r.v, t.need) + " / " + t.need + unit + "</span>" +
+        '<span class="gbar"><i style="width: ' + Math.round(r.ratio * 100) + '%"></i></span>';
+
+    var action = !r.got
+      ? '<span class="pill">Locked</span>'
+      : on
+        ? '<span class="pill" style="color: var(--ok)">Worn</span><button class="btn sm" data-twear="">Remove</button>'
+        : '<button class="btn sm" data-twear="' + t.id + '">Wear</button>';
+
+    return (
+      '<div class="q' + (r.got ? "" : " locked") + (on ? " worn" : "") + '">' +
+        '<div class="qt">' + esc(t.name) +
+          "<small>" + esc(t.desc) + "</small>" +
+          prog +
+        "</div>" +
+        '<span class="pill mono">' + esc(boostLabel(t)) + "</span>" +
+        action +
+      "</div>"
+    );
+  }
+
+  // ---------- budgets ----------
+  function budgetList() {
+    var b = S.money.budgets;
+
+    return Object.keys(b)
+      .map(function (k) {
+        return { key: k, name: b[k].name, c: b[k].c, since: b[k].since };
+      })
+      .sort(function (x, y) {
+        if (x.key === "*") return -1;
+        if (y.key === "*") return 1;
+        return x.name.toLowerCase() < y.name.toLowerCase() ? -1 : 1;
+      });
+  }
+
+  function monthOut(ym) {
+    return S.money.tx.filter(function (t) {
+      return t.type === "out" && t.date.slice(0, 7) === ym;
+    });
+  }
+
+  function budgetSpent(key, list) {
+    return list.reduce(function (n, t) {
+      return t.type === "out" && (key === "*" || t.cat.toLowerCase() === key) ? n + t.c : n;
+    }, 0);
+  }
+
+  function budgetMonthKept(ym) {
+    var list = budgetList().filter(function (b) {
+      return b.since < ym;
+    });
+    if (!list.length) return false;
+
+    var out = monthOut(ym);
+    if (out.length < 5) return false;
+
+    return list.every(function (b) {
+      return budgetSpent(b.key, out) <= b.c;
+    });
+  }
+
+  function budgetMonths() {
+    if (!Object.keys(S.money.budgets).length) return 0;
+
+    var ym = today().slice(0, 7);
+    var n = 0;
+
+    for (var i = 0; i < 12; i++) {
+      ym = shiftMonth(ym, -1);
+      if (budgetMonthKept(ym)) n++;
+    }
+
+    return n;
+  }
+
+  function budgetWarn(tx) {
+    if (tx.type !== "out") return;
+
+    var list = monthOut(tx.date.slice(0, 7));
+
+    [tx.cat.toLowerCase(), "*"].forEach(function (key) {
+      var b = S.money.budgets[key];
+      if (!b) return;
+
+      var after = budgetSpent(key, list);
+      var before = after - tx.c;
+
+      if (after >= b.c && before < b.c) {
+        toast("[BUDGET] Over budget: " + b.name + " · " + fmt(after - b.c) + " over");
+      } else if (after >= b.c * 0.8 && before < b.c * 0.8) {
+        toast("[BUDGET] " + b.name + " is at " + Math.round((after / b.c) * 100) + "% of " + fmt(b.c));
+      }
+    });
+  }
+
+  function budgetAlert() {
+    var out = monthOut(today().slice(0, 7));
+
+    var hot = budgetList()
+      .map(function (b) {
+        var spent = budgetSpent(b.key, out);
+        return { b: b, spent: spent, pct: Math.round((spent / b.c) * 100) };
+      })
+      .filter(function (x) {
+        return x.pct >= 80;
+      });
+
+    if (!hot.length) return "";
+
+    var over = hot.some(function (x) {
+      return x.pct >= 100;
+    });
+    var color = over ? "var(--bad)" : "var(--warn)";
+
+    return (
+      '<div class="card" style="border-color: ' + color + '">' +
+        '<div class="lbl" style="color: ' + color + '">[ BUDGET ]</div>' +
+        hot.map(function (x) {
+          return (
+            '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 6px 0 0">' +
+              esc(x.b.name) + ": " + fmt(x.spent) + " of " + fmt(x.b.c) + " (" + x.pct + "%)" +
+              (x.pct >= 100 ? " · over by " + fmt(x.spent - x.b.c) : "") +
+            "</p>"
+          );
+        }).join("") +
+      "</div>"
+    );
+  }
+
+  function budgetCard(ym) {
+    var out = monthOut(ym);
+
+    var rows = budgetList()
+      .map(function (b) {
+        var spent = budgetSpent(b.key, out);
+        var pct = Math.round((spent / b.c) * 100);
+        var cls = pct >= 100 ? " over" : pct >= 80 ? " warn" : "";
+        var left = b.c - spent;
+
+        return (
+          '<div class="cat">' +
+            '<span class="n">' + esc(b.name) + "</span>" +
+            '<div class="bar' + cls + '"><i style="width: ' + Math.min(100, pct) + '%"></i></div>' +
+            '<span class="mono amt">' + fmt(spent) + " / " + fmt(b.c) + "<br>" +
+              (left >= 0 ? fmt(left) + " left" : fmt(-left) + " over") + "</span>" +
+            '<button class="btn sm red" data-bdel="' + esc(b.key) + '" aria-label="Remove budget">✕</button>' +
+          "</div>"
+        );
+      })
+      .join("");
+
+    return (
+      '<div class="card">' +
+        '<div class="lbl" style="margin-bottom: 6px">Monthly budgets, ' + monthLabel(ym) + "</div>" +
+        (rows || '<div class="empty">No budgets yet. Set a limit below.</div>') +
+        '<form id="bf" class="row" style="margin-top: 12px">' +
+          '<input id="bc" list="ml_out" maxlength="20" placeholder="Category (blank = all spending)" style="flex: 1; min-width: 150px">' +
+          '<input type="number" id="ba" min="0.01" step="0.01" required placeholder="Monthly limit" style="width: 140px">' +
+          '<button class="btn">Set budget</button>' +
+        "</form>" +
+        '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
+          "Repeats every month and counts spending from all wallets. You get a warning at 80% and again at 100%." +
+        "</p>" +
+      "</div>"
+    );
+  }
+
+  // ---------- dailies heatmap ----------
+  function dailyHeatmap() {
+    var weeks = 26;
+    var now = new Date();
+    var start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((weeks - 1) * 7 + now.getDay()));
+    var todayKey = today();
+    var live = S.dailies.filter(dailyActive);
+    var liveDone = live.filter(function (d) {
+      return d.done;
+    }).length;
+
+    var cells = "";
+    var perfect = 0;
+    var rests = 0;
+    var cleared = 0;
+    var dueTotal = 0;
+
+    for (var i = 0; i < weeks * 7; i++) {
+      var day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      var key = keyOf(day);
+
+      if (key > todayKey) {
+        cells += '<span class="hm none"></span>';
+        continue;
+      }
+
+      var isToday = key === todayKey;
+      var e = isToday ? [liveDone, live.length, isRest(key) ? 1 : 0] : S.dlog[key];
+
+      if (!e) {
+        cells += '<span class="hm" title="' + key + ': no data"></span>';
+        continue;
+      }
+
+      var done = e[0];
+      var due = e[1];
+      var rest = !!e[2];
+      var cls = "";
+
+      if (due > 0 && done >= due) {
+        cls = " l4";
+      } else if (done === 0) {
+        cls = rest ? " rest" : isToday ? "" : " miss";
+      } else {
+        var r = done / due;
+        cls = r >= 0.67 ? " l3" : r >= 0.34 ? " l2" : " l1";
+      }
+
+      if (!isToday) {
+        dueTotal += due;
+        cleared += done;
+        if (due > 0 && done >= due) perfect++;
+        if (rest) rests++;
+      }
+
+      cells +=
+        '<span class="hm' + cls + '" title="' + key + ": " + done + " / " + due + " dailies" + (rest ? " · rest day" : "") + (isToday ? " (today)" : "") + '"></span>';
+    }
+
+    return (
+      '<div class="card heat-card">' +
+        '<div class="row" style="justify-content: space-between">' +
+          '<span class="lbl">Dailies, last ' + weeks + " weeks</span>" +
+          '<span class="mono" style="color: var(--tx2); font-size: 13px">' +
+            perfect + (perfect === 1 ? " perfect day" : " perfect days") +
+            (dueTotal ? " · " + cleared + " of " + dueTotal + " cleared" : "") +
+            (rests ? " · " + rests + (rests === 1 ? " rest day" : " rest days") : "") +
+          "</span>" +
+        "</div>" +
+        '<div class="heat" role="img" aria-label="Dailies heatmap: ' + perfect + " perfect days in the last " + weeks + ' weeks">' + cells + "</div>" +
+        '<div class="heat-legend mono">Missed ' +
+          '<span class="hm miss"></span><span class="hm l1"></span><span class="hm l2"></span><span class="hm l3"></span><span class="hm l4"></span>' +
+          ' Perfect <span class="hm rest" style="margin-left: 10px"></span> Rest day</div>' +
+        '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
+          "Shaded by dailies cleared out of the ones due that day. Days with nothing due stay blank, and days before this view existed have no data." +
+        "</p>" +
+      "</div>"
+    );
+  }
+
+  function tabQuests() {
+    return S.quests.filter(function (q) {
+      return questTab === "all" || repOf(q) === questTab;
+    });
+  }
+
+  function repOptions(sel) {
+    return REPS.map(function (r) {
+      return '<option value="' + r[0] + '"' + (r[0] === sel ? " selected" : "") + ">" + REP_LONG[r[0]] + "</option>";
+    }).join("");
+  }
+
+  function dayChecks(id, sel) {
+    return (
+      '<div class="wdays" id="' + id + '" role="group" aria-label="Days of the week">' +
+        WEEKDAYS.map(function (d) {
+          return (
+            "<label>" +
+              '<input type="checkbox" value="' + d[0] + '"' + (sel.indexOf(d[0]) >= 0 ? " checked" : "") + "> " +
+              d[1] +
+            "</label>"
+          );
+        }).join("") +
+      "</div>"
+    );
+  }
+
+  function chosenDays(root) {
+    return cleanDays(
+      Array.prototype.map.call(root.querySelectorAll("input:checked"), function (c) {
+        return +c.value;
+      })
+    );
+  }
+
+  function wireRep(repId, daysId, dueId) {
+    var sel = $(repId);
+    var days = $(daysId);
+    var due = $(dueId);
+    if (!sel || !days) return;
+
+    function sync() {
+      days.style.display = sel.value === "weekly" ? "" : "none";
+      if (due) due.style.display = sel.value === "once" ? "" : "none";
+    }
+
+    sel.onchange = sync;
+    sync();
+  }
+
+  function isAttr(k) {
+    return ATTRS.some(function (a) {
+      return a[0] === k;
+    });
+  }
+
+  function attrList(q) {
+    return Array.isArray(q.a) ? q.a : [q.a];
+  }
+
+  function attrName(key) {
+    var found = ATTRS.find(function (x) {
+      return x[0] === key;
+    });
+    return found ? found[1] : key;
+  }
+
+  function parseTags(str) {
+    var out = [];
+    String(str || "")
+      .split(",")
+      .forEach(function (raw) {
+        var t = raw.trim().replace(/^#+/, "").trim().toLowerCase().slice(0, 20);
+        if (t && out.indexOf(t) < 0 && out.length < MAX_TAGS) out.push(t);
+      });
+    return out;
+  }
+
+  function cleanTags(list) {
+    return parseTags(Array.isArray(list) ? list.join(",") : "");
+  }
+
+  function allTags() {
+    var seen = [];
+    S.quests.forEach(function (q) {
+      q.tags.forEach(function (t) {
+        if (seen.indexOf(t) < 0) seen.push(t);
+      });
+    });
+    return seen.sort();
+  }
+
+  function matchTag(q) {
+    return !tagFilter || q.tags.indexOf(tagFilter) >= 0;
+  }
+
+  function parseSteps(text, existing) {
+    var pool = existing.slice();
+
+    return String(text)
+      .split("\n")
+      .map(function (line) {
+        return line.trim().slice(0, 80);
+      })
+      .filter(Boolean)
+      .slice(0, 20)
+      .map(function (line) {
+        var i = pool.findIndex(function (s) {
+          return s.t === line;
+        });
+        var done = false;
+        if (i >= 0) {
+          done = pool[i].done;
+          pool.splice(i, 1);
+        }
+        return { t: line, done: done };
+      });
+  }
+
+  function tone(freq, start, dur, type, vol) {
+    var osc = AC.createOscillator();
+    var gain = AC.createGain();
+    var t = AC.currentTime + start;
+
+    osc.type = type || "sine";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.08, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain);
+    gain.connect(AC.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  function sfx(name) {
+    if (!S.sound) return;
+    try {
+      if (!AC) {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        AC = new Ctx();
+      }
+      if (AC.state === "suspended") AC.resume();
+      SFX[name].forEach(function (n) {
+        tone(n[0], n[1], n[2], n[3], n[4]);
+      });
+    } catch (e) {}
+  }
+
+  function cleanDoneOn(item) {
+    if (!item.done || !/^\d{4}-\d{2}-\d{2}$/.test(item.doneOn || "")) delete item.doneOn;
+  }
+
+  function fixPaid(item, xp) {
+    if (!item.done) {
+      delete item.paid;
+      return;
+    }
+
+    var p = item.paid;
+    if (p && typeof p.xp === "number" && Array.isArray(p.a)) {
+      p.a = p.a.filter(isAttr);
+    } else {
+      item.paid = { xp: xp, a: attrList(item).slice() };
+    }
+  }
+
+  function normalize(s) {
+    var maxQ = 0;
+    var maxD = 0;
+
+    if (typeof s.id !== "string") s.id = "P-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+    if (typeof s.name !== "string") s.name = "Player";
+    if (typeof s.created !== "string") s.created = new Date().toISOString();
+    if (typeof s.lastDay !== "string") s.lastDay = null;
+    if (typeof s.day !== "string") s.day = today();
+
+    ["total", "streak", "longest", "doneQ", "doneD"].forEach(function (k) {
+      if (typeof s[k] !== "number" || s[k] < 0) s[k] = 0;
+    });
+
+    if (!s.aexp || typeof s.aexp !== "object") s.aexp = {};
+
+    ATTRS.forEach(function (a) {
+      if (typeof s.attrs[a[0]] !== "number") s.attrs[a[0]] = 1;
+      if (typeof s.aexp[a[0]] !== "number") s.aexp[a[0]] = 0;
+    });
+
+    if (typeof s.sound !== "boolean") s.sound = true;
+
+    if (DORDER.indexOf(s.rank) < 0) {
+      var r0 = "E";
+      RANKS.forEach(function (x) {
+        if (s.level >= x[0]) r0 = x[1];
+      });
+      s.rank = r0;
+    }
+
+    if (!s.log || typeof s.log !== "object" || Array.isArray(s.log)) s.log = {};
+
+    var cleanLog = {};
+    var cutoff = localDay(-400);
+    Object.keys(s.log).forEach(function (k) {
+      var n = s.log[k];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && k >= cutoff && typeof n === "number" && n > 0) cleanLog[k] = Math.floor(n);
+    });
+    s.log = cleanLog;
+
+    if (!s.money || typeof s.money !== "object" || Array.isArray(s.money)) s.money = {};
+
+    var m = s.money;
+    var maxM = 0;
+
+    m.cur = typeof m.cur === "string" && m.cur.trim() ? m.cur.trim().slice(0, 4) : "₱";
+    delete m.budget;
+
+    if (!m.open || typeof m.open !== "object" || Array.isArray(m.open)) m.open = {};
+    WALLETS.forEach(function (w) {
+      m.open[w[0]] = typeof m.open[w[0]] === "number" && isFinite(m.open[w[0]]) ? Math.round(m.open[w[0]]) : 0;
+    });
+
+    m.tx = (Array.isArray(m.tx) ? m.tx : []).filter(function (t) {
+      return (
+        t &&
+        (t.type === "in" || t.type === "out" || t.type === "move") &&
+        typeof t.c === "number" &&
+        t.c > 0 &&
+        /^\d{4}-\d{2}-\d{2}$/.test(t.date || "")
+      );
+    });
+
+    m.tx.forEach(function (t) {
+      t.c = Math.round(t.c);
+      t.w = t.w === "dig" ? "dig" : "phys";
+      t.cat = t.type === "move" ? "Transfer" : String(t.cat || "").trim().slice(0, 20) || "Other";
+      t.note = String(t.note || "").slice(0, 80);
+      if (typeof t.id === "number" && t.id > maxM) maxM = t.id;
+    });
+
+    if (typeof m.next !== "number" || m.next <= maxM) m.next = maxM + 1;
+
+    var curMonth = today().slice(0, 7);
+    var bud = {};
+    if (m.budgets && typeof m.budgets === "object" && !Array.isArray(m.budgets)) {
+      Object.keys(m.budgets).forEach(function (k) {
+        var b = m.budgets[k];
+        var key = String(k).trim().toLowerCase().slice(0, 20);
+        if (!key || !b || typeof b.c !== "number" || !isFinite(b.c) || !(b.c > 0)) return;
+
+        bud[key] = {
+          name: key === "*" ? "All spending" : String(b.name || k).trim().slice(0, 20) || key,
+          c: Math.round(b.c),
+          since: /^\d{4}-\d{2}$/.test(b.since || "") ? b.since : curMonth
+        };
+      });
+    }
+    m.budgets = bud;
+
+    if (!s.boss || typeof s.boss !== "object" || Array.isArray(s.boss)) s.boss = {};
+
+    var bs = s.boss;
+    var maxB = 0;
+
+    bs.hist = (Array.isArray(bs.hist) ? bs.hist : []).filter(function (h) {
+      return (
+        h &&
+        typeof h.name === "string" &&
+        bossCat(h.cat) &&
+        typeof h.req === "number" &&
+        typeof h.at === "number" &&
+        typeof h.due === "number" &&
+        typeof h.done === "number" &&
+        (h.result === "victory" || h.result === "cleared")
+      );
+    });
+
+    bs.hist.forEach(function (h) {
+      h.start = typeof h.start === "number" ? h.start : 1;
+      h.reward = typeof h.reward === "number" && h.reward > 0 ? h.reward : 0;
+      h.penTotal = typeof h.penTotal === "number" && h.penTotal > 0 ? h.penTotal : 0;
+      h.pens = typeof h.pens === "number" && h.pens > 0 ? h.pens : 0;
+      if (typeof h.id === "number" && h.id > maxB) maxB = h.id;
+    });
+
+    var cb = bs.cur;
+
+    if (
+      cb &&
+      typeof cb === "object" &&
+      typeof cb.name === "string" &&
+      bossCat(cb.cat) &&
+      typeof cb.req === "number" &&
+      typeof cb.at === "number" &&
+      typeof cb.due === "number" &&
+      (cb.state === "active" || cb.state === "defeat")
+    ) {
+      cb.start = typeof cb.start === "number" ? cb.start : 1;
+      cb.prep = typeof cb.prep === "number" ? cb.prep : Math.round((cb.due - cb.at) / DAY_MS);
+      cb.reward = cb.cat === "all" ? BOSS_REWARD_ALL : BOSS_REWARD_ATTR;
+      cb.pen = BOSS_PENALTY;
+      cb.pens = typeof cb.pens === "number" && cb.pens > 0 ? Math.floor(cb.pens) : 0;
+      cb.penTotal = typeof cb.penTotal === "number" && cb.penTotal > 0 ? cb.penTotal : 0;
+      cb.lastPen = typeof cb.lastPen === "string" ? cb.lastPen : null;
+      cb.warned = !!cb.warned;
+      cb.claimed = !!cb.claimed;
+      cb.done = null;
+      if (typeof cb.id === "number" && cb.id > maxB) maxB = cb.id;
+    } else {
+      bs.cur = null;
+    }
+
+    if (typeof bs.next !== "number" || bs.next <= maxB) bs.next = maxB + 1;
+
+    bs.names = (Array.isArray(bs.names) ? bs.names : [])
+      .filter(function (n) {
+        return typeof n === "string";
+      })
+      .slice(-4);
+
+    s.quests.forEach(function (q) {
+      q.a = attrList(q).filter(isAttr);
+      if (!q.a.length) q.a = [ATTRS[0][0]];
+      q.t = String(q.t || "Quest");
+      q.desc = typeof q.desc === "string" ? q.desc : "";
+      q.tags = cleanTags(q.tags);
+      q.due = /^\d{4}-\d{2}-\d{2}$/.test(q.due || "") ? q.due : "";
+      q.rep = repOf(q);
+      if (q.rep === "weekly") {
+        q.days = cleanDays(q.days);
+        if (!q.days.length) q.days = [todayDow()];
+      } else {
+        delete q.days;
+      }
+      if (q.rep !== "once") q.due = "";
+      if (typeof q.subDay !== "string") delete q.subDay;
+      q.done = !!q.done;
+      cleanDoneOn(q);
+      if (!q.done || typeof q.sid !== "number") delete q.sid;
+      if (!q.done || !q.noCount) delete q.noCount;
+      if (q.pen && typeof q.pen.xp === "number" && Array.isArray(q.pen.a)) {
+        q.pen.a = q.pen.a.filter(isAttr);
+      } else {
+        delete q.pen;
+      }
+      q.subs = Array.isArray(q.subs)
+        ? q.subs
+            .slice(0, 20)
+            .map(function (st) {
+              return { t: String((st && st.t) || "").slice(0, 80), done: !!(st && st.done) };
+            })
+            .filter(function (st) {
+              return st.t;
+            })
+        : [];
+      delete q.daily;
+      fixPaid(q, DIFF[q.d]);
+      if (typeof q.id === "number" && q.id > maxQ) maxQ = q.id;
+    });
+
+    if (typeof s.next !== "number" || s.next <= maxQ) s.next = maxQ + 1;
+
+    if (!Array.isArray(s.dailies)) s.dailies = [];
+
+    var usedCats = [];
+    s.dailies = s.dailies.filter(function (d) {
+      if (!d || !isAttr(d.c) || usedCats.indexOf(d.c) >= 0 || usedCats.length >= DAILY_MAX) return false;
+      usedCats.push(d.c);
+      return true;
+    });
+
+    s.dailies.forEach(function (d, i) {
+      d.id = i + 1;
+      d.t = String(d.t || "Daily task").slice(0, 80);
+      d.o = typeof d.o === "string" ? d.o.slice(0, 120) : "";
+      d.goal = typeof d.goal === "number" && d.goal >= 1 && d.c !== "wlt" ? Math.min(600, Math.round(d.goal)) : 0;
+      if (!d.goal) delete d.goal;
+      d.mode = d.c === "wlt" || d.mode === "check" ? "check" : "timer";
+      if (d.mode === "check") delete d.goal;
+      d.days = cleanDays(d.days);
+      if (d.rep !== "weekly" || !d.days.length || d.days.length >= 7) {
+        d.rep = "daily";
+        delete d.days;
+      }
+      d.done = !!d.done;
+      if (!d.done || !d.auto) delete d.auto;
+      cleanDoneOn(d);
+
+      if (d.done) {
+        var p = d.paid;
+        if (p && typeof p.xp === "number" && Array.isArray(p.a)) {
+          p.a = p.a.filter(isAttr);
+        } else {
+          d.paid = { xp: DAILY_XP, a: [d.c] };
+        }
+      } else {
+        delete d.paid;
+      }
+    });
+
+    s.nextDy = s.dailies.length + 1;
+
+    if (!s.freeze || typeof s.freeze !== "object") s.freeze = { n: 1, wk: weekStart(today()) };
+    s.freeze.n = typeof s.freeze.n === "number" ? Math.max(0, Math.min(FREEZE_MAX, Math.floor(s.freeze.n))) : 1;
+    s.freeze.wk = /^\d{4}-\d{2}-\d{2}$/.test(s.freeze.wk || "") ? s.freeze.wk : weekStart(today());
+
+    s.rest = (Array.isArray(s.rest) ? s.rest : [])
+      .filter(function (k) {
+        return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k);
+      })
+      .slice(-30);
+
+    s.notify = s.notify !== false;
+
+    if (!s.backup || typeof s.backup !== "object" || Array.isArray(s.backup)) s.backup = {};
+    s.backup.last = typeof s.backup.last === "number" && s.backup.last > 0 ? s.backup.last : 0;
+    s.backup.snooze = typeof s.backup.snooze === "number" && s.backup.snooze > 0 ? s.backup.snooze : 0;
+    s.backup.on = s.backup.on !== false;
+
+    s.doneDy = typeof s.doneDy === "number" && s.doneDy > 0 ? Math.floor(s.doneDy) : 0;
+
+    var maxSd = 0;
+    s.soldiers = (Array.isArray(s.soldiers) ? s.soldiers : [])
+      .filter(function (x) {
+        return x && typeof x.id === "number" && typeof x.qt === "string";
+      })
+      .slice(0, SOLDIER_MAX);
+
+    s.soldiers.forEach(function (x) {
+      x.name = typeof x.name === "string" ? x.name.trim().slice(0, 24) : "";
+      x.qt = x.qt.slice(0, 80);
+      x.qd = typeof x.qd === "string" && DIFF[x.qd] ? x.qd : "";
+      x.qa = (Array.isArray(x.qa) ? x.qa : []).filter(isAttr);
+      x.at = /^\d{4}-\d{2}-\d{2}$/.test(x.at || "") ? x.at : today();
+      x.ts = typeof x.ts === "number" ? x.ts : 0;
+      if (x.id > maxSd) maxSd = x.id;
+    });
+    s.nextSd = typeof s.nextSd === "number" && s.nextSd > maxSd ? Math.floor(s.nextSd) : maxSd + 1;
+
+    s.qCount = typeof s.qCount === "number" && s.qCount >= 0 ? Math.floor(s.qCount) : s.soldiers.length * SOLDIER_QUOTA;
+
+    s.soldierPeak = Math.max(typeof s.soldierPeak === "number" ? Math.floor(s.soldierPeak) : 0, s.soldiers.length);
+
+    var el = {};
+    if (s.elites && typeof s.elites === "object" && !Array.isArray(s.elites)) {
+      ELITES.forEach(function (e) {
+        var x = s.elites[e.id];
+        if (!x || (x.state !== "ready" && x.state !== "owned")) return;
+        el[e.id] = {
+          state: x.state,
+          tries: Math.max(0, Math.min(ELITE_TRIES - 1, Math.floor(x.tries) || 0)),
+          at: /^\d{4}-\d{2}-\d{2}$/.test(x.at || "") ? x.at : ""
+        };
+      });
+    }
+    s.elites = el;
+
+    var tt = {};
+    if (s.titles && typeof s.titles === "object" && !Array.isArray(s.titles)) {
+      Object.keys(s.titles).forEach(function (id) {
+        var known = TITLES.some(function (t) {
+          return t.id === id;
+        });
+        if (known && /^\d{4}-\d{2}-\d{2}$/.test(s.titles[id] || "")) tt[id] = s.titles[id];
+      });
+    }
+    s.titles = tt;
+    s.title = typeof s.title === "string" && s.titles[s.title] ? s.title : null;
+
+    // Once Rebirth is unlocked it stays unlocked, even if penalties drop the level later.
+    s.rebirthOpen = s.rebirthOpen === true || s.level >= REBIRTH_LEVEL;
+    // Boss Fights stay unlocked once earned, and for saves that already have a boss.
+    s.bossOpen = s.bossOpen === true || s.level >= BOSS_LEVEL || !!s.boss.cur || s.boss.hist.length > 0;
+    s.rebirths = typeof s.rebirths === "number" && s.rebirths > 0 ? Math.floor(s.rebirths) : 0;
+    s.rebirthAt = /^\d{4}-\d{2}-\d{2}$/.test(s.rebirthAt || "") ? s.rebirthAt : "";
+
+    var dl = {};
+    var dcut = localDay(-DLOG_DAYS);
+    if (s.dlog && typeof s.dlog === "object" && !Array.isArray(s.dlog)) {
+      Object.keys(s.dlog).forEach(function (k) {
+        var e = s.dlog[k];
+        if (
+          /^\d{4}-\d{2}-\d{2}$/.test(k) &&
+          k >= dcut &&
+          Array.isArray(e) &&
+          typeof e[0] === "number" &&
+          typeof e[1] === "number" &&
+          e[0] >= 0 &&
+          e[1] >= 0
+        ) {
+          dl[k] = [Math.floor(e[0]), Math.floor(e[1]), e[2] ? 1 : 0];
+        }
+      });
+    }
+    s.dlog = dl;
+
+    if (!s.penalty || typeof s.penalty.xp !== "number" || typeof s.penalty.n !== "number") {
+      s.penalty = null;
+    } else {
+      var by = s.penalty.by;
+
+      if (by && typeof by === "object") {
+        var clean = {};
+        ATTRS.forEach(function (a) {
+          if (typeof by[a[0]] === "number" && by[a[0]] > 0) clean[a[0]] = by[a[0]];
+        });
+        s.penalty.by = clean;
+      } else {
+        s.penalty.by = null;
+      }
+
+      if (typeof s.penalty.date !== "string") s.penalty.date = today();
+    }
+
+    if (!s.train || typeof s.train !== "object" || Array.isArray(s.train)) s.train = {};
+
+    var tr = s.train;
+    var maxT = 0;
+
+    tr.log = (Array.isArray(tr.log) ? tr.log : [])
+      .filter(function (t) {
+        return (
+          t &&
+          isAttr(t.c) &&
+          t.c !== "wlt" &&
+          typeof t.secs === "number" &&
+          t.secs > 0 &&
+          typeof t.xp === "number" &&
+          t.xp >= 0 &&
+          /^\d{4}-\d{2}-\d{2}$/.test(t.date || "")
+        );
+      })
+      .slice(-300);
+
+    tr.log.forEach(function (t) {
+      if (typeof t.id === "number" && t.id > maxT) maxT = t.id;
+    });
+
+    tr.log.forEach(function (t) {
+      t.secs = Math.floor(t.secs);
+      t.xp = Math.floor(t.xp);
+      t.bonus = typeof t.bonus === "number" && t.bonus > 0 ? Math.floor(t.bonus) : 0;
+      t.at = typeof t.at === "number" ? t.at : Date.parse(t.date + "T12:00:00");
+      t.manual = !!t.manual;
+      if (typeof t.id !== "number") t.id = ++maxT;
+    });
+
+    if (typeof tr.next !== "number" || tr.next <= maxT) tr.next = maxT + 1;
+
+    if (typeof tr.total !== "number" || !(tr.total >= 0)) {
+      tr.total = tr.log.reduce(function (n, t) {
+        return n + t.secs;
+      }, 0);
+    }
+    tr.last = typeof tr.last === "number" && tr.last >= TRAIN_MIN && tr.last <= TRAIN_MAX ? Math.round(tr.last) : 25;
+
+    var tm = tr.timer;
+    if (tm && typeof tm === "object" && isAttr(tm.c) && tm.c !== "wlt" && typeof tm.acc === "number" && tm.acc >= 0) {
+      tm.startedAt = typeof tm.startedAt === "number" ? tm.startedAt : null;
+      tm.target = typeof tm.target === "number" && tm.target > 0 ? Math.min(TRAIN_MAX, Math.round(tm.target)) : 0;
+    } else {
+      tr.timer = null;
+    }
+
+    if (!Array.isArray(s.dungeons)) s.dungeons = [];
+
+    s.dungeons = s.dungeons.filter(function (g) {
+      return g && DORDER.indexOf(g.trial) > 0 && typeof g.t === "string" && Array.isArray(g.steps);
+    });
+
+    s.dungeons.forEach(function (g) {
+      g.a = [];
+      g.r = g.trial;
+      g.desc = typeof g.desc === "string" ? g.desc : "";
+
+      g.steps = g.steps
+        .filter(function (st) {
+          return st && TRIAL_KINDS.indexOf(st.k) >= 0;
+        })
+        .map(function (st) {
+          return {
+            t: String(st.t || "").slice(0, 80),
+            done: !!st.done,
+            k: st.k,
+            n: typeof st.n === "number" && st.n >= 0 ? st.n : 0
+          };
+        });
+
+      if (!g.steps.length) g.steps = trialSteps(g.trial);
+
+      g.xp = typeof g.xp === "number" && g.xp >= 0 ? g.xp : TRIAL_XP[g.trial];
+      g.baseQ = typeof g.baseQ === "number" ? g.baseQ : s.doneQ;
+      delete g.baseD;
+
+      g.done = !!g.done;
+      cleanDoneOn(g);
+      fixPaid(g, g.xp);
+      if (typeof g.id === "number" && g.id > maxD) maxD = g.id;
+    });
+
+    if (typeof s.nextD !== "number" || s.nextD <= maxD) s.nextD = maxD + 1;
+
+    delete s.points;
+    return s;
+  }
+
+  function fresh() {
+    return normalize(rawFresh());
+  }
+
+  function rawFresh() {
+    var attrs = {};
+    var aexp = {};
+    ATTRS.forEach(function (a) {
+      attrs[a[0]] = 1;
+      aexp[a[0]] = 0;
+    });
+
+    return {
+      id: "P-" + Math.random().toString(36).slice(2, 8).toUpperCase(),
+      name: "Player",
+      level: 1,
+      exp: 0,
+      total: 0,
+      created: new Date().toISOString(),
+      streak: 0,
+      longest: 0,
+      lastDay: null,
+      doneQ: 0,
+      doneD: 0,
+      sound: true,
+      attrs: attrs,
+      aexp: aexp,
+      dailies: [],
+      nextDy: 1,
+      penalty: null,
+      quests: [
+        { id: 1, t: "Learn something new", desc: "Any topic counts.", d: "normal", a: ["int"], tags: ["study"], done: false },
+        { id: 2, t: "Tidy your workspace", desc: "", d: "easy", a: ["sen"], tags: ["home"], done: false },
+        { id: 3, t: "Review this week’s spending", desc: "", d: "easy", a: ["wlt"], tags: ["money"], done: false }
+      ],
+      next: 4,
+      dungeons: [],
+      nextD: 1,
+      day: today()
+    };
+  }
+
+  function load() {
+    var s = null;
+    try {
+      s = JSON.parse(localStorage.getItem(KEY));
+    } catch (e) {}
+
+    if (!s || !s.attrs || !Array.isArray(s.quests)) return fresh();
+    return normalize(s);
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(S));
+    } catch (e) {}
+  }
+
+  function need(level) {
+    return 100 * level;
+  }
+
+  function attrNeed(level) {
+    return need(level);
+  }
+
+  function poolXp(level, exp) {
+    return 50 * level * (level - 1) + exp;
+  }
+
+  function rank() {
+    return S.rank;
+  }
+
+  function dgXp(g) {
+    return typeof g.xp === "number" ? g.xp : TRIAL_XP[g.trial];
+  }
+
+  function nextRank() {
+    var i = DORDER.indexOf(S.rank);
+    return i >= 0 && i < DORDER.length - 1 ? DORDER[i + 1] : null;
+  }
+
+  function rankMin(letter) {
+    var r = RANKS.find(function (x) {
+      return x[1] === letter;
+    });
+    return r ? r[0] : Infinity;
+  }
+
+  function activeTrial() {
+    return (
+      S.dungeons.find(function (g) {
+        return g.trial && !g.done;
+      }) || null
+    );
+  }
+
+  function rankNote() {
+    var nx = nextRank();
+
+    if (!nx) return "Maximum rank reached.";
+    if (activeTrial()) return "Rank-up trial active. Meet every requirement, then clear it to reach Rank " + nx + ".";
+    return "Reach Level " + rankMin(nx) + " to unlock the trial for Rank " + nx + " (you are Level " + S.level + ").";
+  }
+
+  function rankStat() {
+    var nx = nextRank();
+
+    if (!nx) return "Max";
+    if (activeTrial()) return "Trial active";
+    return nx + " at Lv " + rankMin(nx);
+  }
+
+  function trialSteps(letter) {
+    var t = TRIALS[letter];
+    var steps = [
+      { t: "Complete " + t.q + " quests", done: false, k: "q", n: t.q },
+      { t: "Reach a " + t.streak + "-day streak", done: false, k: "streak", n: t.streak },
+      { t: "Clear every daily task in one day", done: false, k: "dailies", n: 0 }
+    ];
+
+    return steps;
+  }
+
+  function ensureTrial() {
+    var nx = nextRank();
+    var changed = false;
+
+    S.dungeons = S.dungeons.filter(function (g) {
+      var stale = g.trial && !g.done && g.trial !== nx;
+      if (stale) changed = true;
+      return !stale;
+    });
+
+    if (nx && S.level >= rankMin(nx) && !activeTrial()) {
+      S.dungeons.unshift({
+        id: S.nextD++,
+        t: "Rank-up Trial: " + S.rank + " → " + nx,
+        desc: "Prove yourself, Player. Meet every requirement, then clear the trial to earn Rank " + nx + ".",
+        r: nx,
+        a: [],
+        steps: trialSteps(nx),
+        done: false,
+        trial: nx,
+        xp: TRIAL_XP[nx],
+        baseQ: S.doneQ
+      });
+
+      toast("[SYSTEM] Rank-up trial unlocked: " + S.rank + " → " + nx);
+      changed = true;
+    }
+
+    if (changed) save();
+  }
+
+  function updateTrials() {
+    var changed = false;
+    var ready = false;
+
+    S.dungeons.forEach(function (g) {
+      if (!g.trial || g.done) return;
+
+      var all = true;
+
+      g.steps.forEach(function (s) {
+        if (s.k && !s.done) {
+          var met = false;
+
+          if (s.k === "q") met = S.doneQ - g.baseQ >= s.n;
+          else if (s.k === "streak") met = S.streak >= s.n;
+          else if (s.k === "dailies") {
+            met = S.dailies.every(function (d) {
+              return d.done || !availableToday(d);
+            });
+          }
+
+          if (met) {
+            s.done = true;
+            changed = true;
+            toast("[TRIAL] Requirement met: " + s.t);
+          }
+        }
+
+        if (!s.done) all = false;
+      });
+
+      if (all && changed) ready = true;
+    });
+
+    if (ready) toast("[TRIAL] Every requirement met. Clear the trial to rank up.");
+    if (changed) save();
+  }
+
+  var bossBusy = false;
+
+  function bossCat(c) {
+    return c === "all" || isAttr(c);
+  }
+
+  function bossLabel(cat) {
+    return cat === "all" ? "Overall" : attrName(cat);
+  }
+
+  function bossLevelOf(cat) {
+    return cat === "all" ? S.level : S.attrs[cat];
+  }
+
+  function bossExpOf(cat) {
+    return cat === "all" ? S.exp : S.aexp[cat];
+  }
+
+  function bossNeedOf(cat) {
+    return need(bossLevelOf(cat));
+  }
+
+  function bossPoolXp(cat) {
+    return poolXp(bossLevelOf(cat), bossExpOf(cat));
+  }
+
+  function generateBossLevel(cat) {
+    var lv = bossLevelOf(cat);
+    var add = lv <= 5 ? 2 : lv <= 10 ? 3 : lv <= 20 ? 4 : lv <= 30 ? 5 : 6;
+
+    return lv + add;
+  }
+
+  function bossPrepDays(req) {
+    return req <= 5 ? 3 : req <= 10 ? 5 : req <= 20 ? 7 : req <= 30 ? 10 : 14;
+  }
+
+  function calculateBossDeadline(req, from) {
+    return from + bossPrepDays(req) * DAY_MS;
+  }
+
+  function generateBossName(cat) {
+    var list = BOSS_NAMES[cat];
+    var recent = S.boss.names;
+    var pool = list.filter(function (n) {
+      return recent.indexOf(n) < 0;
+    });
+
+    if (!pool.length) pool = list;
+
+    var name = pool[Math.floor(Math.random() * pool.length)];
+    S.boss.names = recent.concat(name).slice(-4);
+    return name;
+  }
+
+  function summonBoss(cat) {
+    if (!S.bossOpen || S.boss.cur || !bossCat(cat)) return false;
+
+    var now = Date.now();
+    var req = generateBossLevel(cat);
+
+    S.boss.cur = {
+      id: S.boss.next++,
+      name: generateBossName(cat),
+      cat: cat,
+      req: req,
+      start: bossLevelOf(cat),
+      at: now,
+      due: calculateBossDeadline(req, now),
+      prep: bossPrepDays(req),
+      state: "active",
+      reward: cat === "all" ? BOSS_REWARD_ALL : BOSS_REWARD_ATTR,
+      pen: BOSS_PENALTY,
+      lastPen: null,
+      pens: 0,
+      penTotal: 0,
+      claimed: false,
+      warned: false,
+      done: null
+    };
+
+    save();
+    toast("WARNING: A powerful enemy has appeared. Prepare yourself, Hunter.");
+    sfx("error");
+    return true;
+  }
+
+  function checkBossVictory(b) {
+    return bossLevelOf(b.cat) >= b.req;
+  }
+
+  function checkBossDefeat(b, now) {
+    return now >= b.due;
+  }
+
+  function bossRecord(b, result, now, reward) {
+    return {
+      id: b.id,
+      name: b.name,
+      cat: b.cat,
+      req: b.req,
+      start: b.start,
+      at: b.at,
+      due: b.due,
+      done: now,
+      result: result,
+      reward: reward,
+      penTotal: b.penTotal,
+      pens: b.pens
+    };
+  }
+
+  function claimBossReward(b) {
+    if (b.claimed) return 0;
+
+    b.claimed = true;
+    gain(b.reward);
+    if (b.cat !== "all") gainAttr(b.cat, b.reward);
+    return b.reward;
+  }
+
+  function winBoss(b, now) {
+    S.boss.cur = null;
+
+    var reward = claimBossReward(b);
+    S.boss.hist.unshift(bossRecord(b, "victory", now, reward));
+
+    toast("CONGRATULATIONS, HUNTER. YOU HAVE DEFEATED THE BOSS.");
+    overlay("VICTORY", "BOSS DEFEATED", b.name + " · +" + reward + " EXP");
+    sfx("clear");
+  }
+
+  function clearBoss(b, now) {
+    S.boss.cur = null;
+    S.boss.hist.unshift(bossRecord(b, "cleared", now, 0));
+
+    toast("THE BOSS HAS BEEN DEFEATED. YOUR PENALTY HAS ENDED.");
+    sfx("clear");
+  }
+
+  function penaltyTick(b) {
+    var before = bossPoolXp(b.cat);
+
+    if (b.cat !== "all") loseAttr(b.cat, b.pen);
+    lose(b.pen, true);
+
+    b.pens++;
+    b.lastPen = new Date(b.due + (b.pens - 1) * DAY_MS).toISOString();
+
+    var lost = before - bossPoolXp(b.cat);
+    b.penTotal += lost;
+    return lost;
+  }
+
+  function applyBossPenalty(b, now) {
+    var dueTicks = Math.floor((now - b.due) / DAY_MS) + 1;
+    var days = 0;
+    var hit = 0;
+    var guard = 0;
+
+    while (b.pens < dueTicks && guard < 5000) {
+      guard++;
+
+      if (checkBossVictory(b)) {
+        clearBoss(b, now);
+        return true;
+      }
+
+      hit += penaltyTick(b);
+      days++;
+    }
+
+    if (!days && checkBossVictory(b)) {
+      clearBoss(b, now);
+      return true;
+    }
+
+    if (days) {
+      toast("PENALTY APPLIED: -" + hit + " EXP." + (days > 1 ? " (" + days + " days)" : ""));
+      sfx("error");
+    }
+
+    return days > 0;
+  }
+
+  function evaluateBoss() {
+    var b = S.boss.cur;
+    if (!b || bossBusy) return false;
+
+    var changed = false;
+    bossBusy = true;
+
+    try {
+      var now = Date.now();
+
+      if (b.state === "active") {
+        if (checkBossVictory(b)) {
+          winBoss(b, now);
+          changed = true;
+        } else if (checkBossDefeat(b, now)) {
+          b.state = "defeat";
+          toast("MISSION FAILED. THE BOSS HAS DEFEATED YOU.");
+          sfx("error");
+          changed = true;
+        } else if (!b.warned && b.due - now <= DAY_MS) {
+          b.warned = true;
+          toast("WARNING: Your boss encounter is approaching. Time is running out.");
+          changed = true;
+        }
+      }
+
+      if (S.boss.cur === b && b.state === "defeat" && applyBossPenalty(b, now)) changed = true;
+
+      if (changed) save();
+    } finally {
+      bossBusy = false;
+    }
+
+    return changed;
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  function fmtDur(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+
+    return (
+      Math.floor(s / 86400) + "d " +
+      pad2(Math.floor((s % 86400) / 3600)) + "h " +
+      pad2(Math.floor((s % 3600) / 60)) + "m " +
+      pad2(s % 60) + "s"
+    );
+  }
+
+  function updateBossCountdown() {
+    var b = S.boss.cur;
+    var el = $("bcd");
+    if (!b || !el) return;
+
+    var target = b.state === "active" ? b.due : b.due + b.pens * DAY_MS;
+    el.textContent = fmtDur(target - Date.now());
+  }
+
+  function bossStat() {
+    var b = S.boss.cur;
+    if (!b) return "None";
+    if (b.state === "defeat") return "Penalty -" + b.pen + "/day";
+
+    var left = Math.max(0, b.due - Date.now());
+    return bossLabel(b.cat) + " · " + Math.floor(left / DAY_MS) + "d " + Math.floor((left % DAY_MS) / 36e5) + "h";
+  }
+
+  function logAct(day, delta) {
+    var n = Math.max(0, (S.log[day] || 0) + delta);
+
+    if (n) S.log[day] = n;
+    else delete S.log[day];
+  }
+
+  function resetRecurring() {
+    var t = today();
+    var changed = false;
+
+    S.quests.forEach(function (q) {
+      if (!isRecurring(q)) return;
+
+      var stale = q.done && !(q.doneOn && q.doneOn >= t);
+
+      if (stale) {
+        q.done = false;
+        delete q.paid;
+        delete q.sid;
+        delete q.noCount;
+        delete q.doneOn;
+        changed = true;
+      }
+
+      var staleSubs = stale || q.subDay !== t;
+      if (
+        staleSubs &&
+        q.subs.some(function (s) {
+          return s.done;
+        })
+      ) {
+        q.subs.forEach(function (s) {
+          s.done = false;
+        });
+        changed = true;
+      }
+
+      if (q.subDay && q.subDay !== t) {
+        delete q.subDay;
+        changed = true;
+      }
+    });
+
+    if (changed) save();
+  }
+
+  function checkOverdue() {
+    var t = today();
+    var changed = false;
+
+    S.quests.forEach(function (q) {
+      if (q.done || q.pen || isRecurring(q) || !q.due || q.due >= t) return;
+
+      var keys = attrList(q);
+
+      lose(OVERDUE_PENALTY, true);
+      keys.forEach(function (key) {
+        loseAttr(key, OVERDUE_PENALTY);
+      });
+
+      q.pen = { xp: OVERDUE_PENALTY, a: keys.slice(), date: t };
+      toast("[PENALTY] Overdue: " + q.t + " · -" + OVERDUE_PENALTY + " EXP");
+      changed = true;
+    });
+
+    if (changed) save();
+  }
+
+  function refundOverdue(q) {
+    if (!q.pen) return;
+
+    restore(q.pen.xp);
+    q.pen.a.forEach(function (key) {
+      gainAttr(key, q.pen.xp, true);
+    });
+
+    toast("[SYSTEM] Late penalty refunded · +" + q.pen.xp + " EXP");
+    delete q.pen;
+  }
+
+  function rollDay() {
+    var t = today();
+    if (S.day === t) return;
+
+    grantFreeze();
+
+    var diff = Math.round((Date.parse(t) - Date.parse(S.day)) / 864e5);
+    var gap = diff >= 1 ? diff : 1;
+    var days = Math.min(gap, MAX_PENALTY_DAYS);
+    var hit = 0;
+    var tasks = 0;
+    var by = {};
+    var saved = false;
+
+    var span = Math.min(gap, DLOG_DAYS);
+    for (var j = 0; j < span; j++) {
+      var dk = dayKeyAdd(S.day, j);
+      var dueN = 0;
+      var doneN = 0;
+
+      for (var q = 0; q < S.dailies.length; q++) {
+        if (!dailyDue(S.dailies[q], dk)) continue;
+        dueN++;
+        if (j === 0 && S.dailies[q].done) doneN++;
+      }
+
+      if (dueN || isRest(dk)) S.dlog[dk] = [doneN, dueN, isRest(dk) ? 1 : 0];
+    }
+
+    S.dailies.forEach(function (d) {
+      var misses = 0;
+
+      for (var k = 0; k < days; k++) {
+        var key = dayKeyAdd(S.day, k);
+        if ((k === 0 && d.done) || !dailyDue(d, key)) continue;
+
+        if (isRest(key)) saved = true;
+        else misses++;
+      }
+
+      if (misses > 0) {
+        var xp = misses * DAILY_PENALTY;
+        lose(xp, true);
+        loseAttr(d.c, xp);
+        by[d.c] = (by[d.c] || 0) + xp;
+        hit += xp;
+        tasks++;
+      }
+
+      d.done = false;
+      delete d.paid;
+      delete d.doneOn;
+      delete d.auto;
+    });
+
+    if (S.streak && !bridged(S.lastDay, t)) {
+      S.streak = 0;
+    }
+
+    if (hit) {
+      S.penalty = { date: t, xp: hit, n: tasks, by: by };
+      toast("[PENALTY] Missed daily tasks: -" + hit + " EXP");
+    } else if (saved) {
+      toast("[REST] Your rest day kept your dailies safe");
+    }
+
+    S.day = t;
+    save();
+  }
+
+  function bumpStreak() {
+    if (S.lastDay === today()) return;
+    S.streak = bridged(S.lastDay, today()) ? S.streak + 1 : 1;
+    S.lastDay = today();
+    if (S.streak > S.longest) S.longest = S.streak;
+  }
+
+  function overlay(big, label, sub) {
+    var kids = $("lv").querySelector(".box").children;
+    $("lvN").textContent = big;
+    $("lvN").style.fontSize = String(big).length > 3 ? "56px" : "";
+    kids[2].textContent = label;
+    $("lvT").textContent = sub;
+    $("lv").classList.add("on");
+  }
+
+  function gain(n) {
+    var ups = 0;
+    S.total += n;
+    S.exp += n;
+
+    while (S.exp >= need(S.level)) {
+      S.exp -= need(S.level);
+      S.level++;
+      ups++;
+    }
+
+    if (ups) overlay(S.level, "LEVEL UP", "Rank " + rank());
+    return ups;
+  }
+
+  function restore(n) {
+    S.exp += n;
+
+    while (S.exp >= need(S.level)) {
+      S.exp -= need(S.level);
+      S.level++;
+    }
+  }
+
+  function lose(n, keepTotal) {
+    S.exp -= n;
+
+    while (S.exp < 0 && S.level > 1) {
+      S.level--;
+      S.exp += need(S.level);
+    }
+
+    if (S.exp < 0) S.exp = 0;
+    if (!keepTotal) S.total = Math.max(0, S.total - n);
+  }
+
+  function gainAttr(key, n, quiet) {
+    var ups = 0;
+    S.aexp[key] += n;
+
+    while (S.aexp[key] >= attrNeed(S.attrs[key])) {
+      S.aexp[key] -= attrNeed(S.attrs[key]);
+      S.attrs[key]++;
+      ups++;
+      if (!quiet) toast("[LEVEL UP] " + attrName(key) + " is now Lv " + S.attrs[key]);
+    }
+
+    return ups;
+  }
+
+  function loseAttr(key, n) {
+    S.aexp[key] -= n;
+
+    while (S.aexp[key] < 0 && S.attrs[key] > 1) {
+      S.attrs[key]--;
+      S.aexp[key] += attrNeed(S.attrs[key]);
+    }
+
+    if (S.aexp[key] < 0) S.aexp[key] = 0;
+  }
+
+  function refundPenalty() {
+    var p = S.penalty;
+    if (!p || !p.by) return;
+
+    restore(p.xp);
+
+    Object.keys(p.by).forEach(function (key) {
+      if (isAttr(key)) gainAttr(key, p.by[key], true);
+    });
+
+    toast("[SYSTEM] Penalty refunded · +" + p.xp + " EXP");
+    S.penalty = null;
+    sfx("undo");
+    save();
+    render();
+  }
+
+  function findQuest(id) {
+    return S.quests.find(function (q) {
+      return q.id === id;
+    });
+  }
+
+  function findDungeon(id) {
+    return S.dungeons.find(function (g) {
+      return g.id === id;
+    });
+  }
+
+  function findDaily(id) {
+    return S.dailies.find(function (d) {
+      return d.id === id;
+    });
+  }
+
+  function freeCats(except) {
+    var used = S.dailies
+      .map(function (d) {
+        return d.c;
+      })
+      .filter(function (c) {
+        return c !== except;
+      });
+
+    return ATTRS.filter(function (a) {
+      return used.indexOf(a[0]) < 0;
+    });
+  }
+
+  function catOptions(sel) {
+    return freeCats(sel)
+      .map(function (a) {
+        return '<option value="' + a[0] + '"' + (a[0] === sel ? " selected" : "") + ">" + a[1] + "</option>";
+      })
+      .join("");
+  }
+
+  function modeOptions(sel) {
+    return (
+      '<option value="check"' + (sel !== "timer" ? " selected" : "") + ">Yes / No (just tick it off)</option>" +
+      '<option value="timer"' + (sel === "timer" ? " selected" : "") + ">Timer (track minutes)</option>"
+    );
+  }
+
+  function completeDaily(id) {
+    var d = findDaily(id);
+    if (!d || d.done) return;
+
+    var bonus = boostXp(DAILY_XP, [d.c]);
+    var dxp = DAILY_XP + bonus;
+
+    d.done = true;
+    d.paid = { xp: dxp, a: [d.c] };
+    d.doneOn = today();
+    logAct(d.doneOn, 1);
+    S.doneDy++;
+
+    bumpStreak();
+    var ups = gain(dxp);
+    var attrUps = gainAttr(d.c, dxp);
+
+    toast("[DAILY COMPLETE] +" + dxp + " EXP" + (bonus ? " (+" + bonus + " boost)" : "") + " · " + attrName(d.c) + " +" + dxp);
+    sfx(ups ? "level" : attrUps ? "attr" : "done");
+
+    flashId = "d" + id;
+    save();
+    render();
+  }
+
+  function undoDaily(id) {
+    var d = findDaily(id);
+    if (!d || !d.done) return;
+
+    var p = d.paid || { xp: DAILY_XP, a: [d.c] };
+
+    d.done = false;
+    S.doneDy = Math.max(0, S.doneDy - 1);
+    delete d.paid;
+    delete d.auto;
+
+    if (d.doneOn) {
+      logAct(d.doneOn, -1);
+      delete d.doneOn;
+    }
+
+    lose(p.xp);
+    p.a.forEach(function (key) {
+      loseAttr(key, p.xp);
+    });
+
+    toast("[SYSTEM] Daily undone · -" + p.xp + " EXP");
+    sfx("undo");
+    save();
+    render();
+  }
+
+  function loadStarter() {
+    STARTER.forEach(function (s) {
+      if (S.dailies.length >= DAILY_MAX) return;
+      if (
+        S.dailies.some(function (d) {
+          return d.c === s[0];
+        })
+      ) {
+        return;
+      }
+
+      S.dailies.push({ id: S.nextDy++, c: s[0], t: s[1], o: s[2], mode: s[0] === "wlt" ? "check" : "timer", done: false });
+    });
+
+    sfx("tick");
+    save();
+    render();
+  }
+
+  function complete(id) {
+    var q = findQuest(id);
+    if (!q || q.done) return;
+
+    if (!availableToday(q)) {
+      toast("[ERROR] This quest is scheduled for " + daysLabel(q.days || []));
+      return;
+    }
+
+    var keys = attrList(q);
+    var bonus = boostXp(DIFF[q.d], keys);
+    var xp = DIFF[q.d] + bonus;
+    var attrUps = 0;
+
+    q.done = true;
+    q.paid = { xp: xp, a: keys.slice() };
+    q.doneOn = today();
+    logAct(q.doneOn, 1);
+    S.doneQ++;
+    var raised = false;
+    var full = armyFull();
+    if (full) {
+      q.noCount = true;
+    } else {
+      S.qCount++;
+      if (S.qCount % SOLDIER_QUOTA === 0) {
+        raised = true;
+        q.sid = summonSoldier(q, keys).id;
+      }
+    }
+
+    bumpStreak();
+    var ups = gain(xp);
+
+    keys.forEach(function (key) {
+      attrUps += gainAttr(key, xp);
+    });
+
+    toast("[QUEST COMPLETE] +" + xp + " EXP" + (bonus ? " (+" + bonus + " boost)" : "") + " · " + keys.map(attrName).join(", ") + " +" + xp);
+    toast(
+      raised
+        ? "[ARISE] A shadow soldier rises from “" + q.t + "”. Name it in the Arise tab."
+        : full
+          ? "[ARISE] Your army is full (" + SOLDIER_MAX + " / " + SOLDIER_MAX + "). No new soldier this time."
+          : "[ARISE] Soldier progress " + questProg() + " / " + SOLDIER_QUOTA + " · " + questsToNext() + " more quest" + (questsToNext() === 1 ? "" : "s") + " to the next soldier"
+    );
+    sfx(ups ? "level" : attrUps ? "attr" : "done");
+
+    flashId = id;
+    save();
+    render();
+  }
+
+  function undo(id) {
+    var q = findQuest(id);
+    if (!q || !q.done) return;
+
+    var p = q.paid || { xp: DIFF[q.d], a: attrList(q) };
+
+    q.done = false;
+    delete q.paid;
+    if (!q.noCount && S.qCount > 0) {
+      var lost = S.qCount % SOLDIER_QUOTA === 0;
+      S.qCount--;
+
+      if (lost && S.soldiers.length) {
+        // Take back this quest's own soldier if it has one, else the newest unnamed (or newest) soldier.
+        var gone = q.sid && findSoldier(q.sid);
+        if (!gone) {
+          var byNew = S.soldiers.slice().sort(function (a, b) {
+            return b.id - a.id;
+          });
+          gone =
+            byNew.find(function (x) {
+              return !x.name;
+            }) || byNew[0];
+        }
+        removeSoldier(gone.id);
+      }
+    }
+    delete q.sid;
+    delete q.noCount;
+    S.doneQ = Math.max(0, S.doneQ - 1);
+
+    if (q.doneOn) {
+      logAct(q.doneOn, -1);
+      delete q.doneOn;
+    }
+
+    lose(p.xp);
+    p.a.forEach(function (key) {
+      loseAttr(key, p.xp);
+    });
+
+    toast("[SYSTEM] Quest restored · -" + p.xp + " EXP");
+    sfx("undo");
+    save();
+    render();
+  }
+
+  function clearDungeon(id) {
+    var g = findDungeon(id);
+    if (!g || g.done) return;
+    if (
+      !g.steps.every(function (s) {
+        return s.done;
+      })
+    ) {
+      return;
+    }
+
+    var xp = dgXp(g);
+
+    g.done = true;
+    g.paid = { xp: xp, a: [] };
+    g.doneOn = today();
+    logAct(g.doneOn, 1);
+    S.doneD++;
+
+    bumpStreak();
+    gain(xp);
+
+    S.rank = g.trial;
+    toast("[RANK UP] You are now Rank " + g.trial + " · +" + xp + " EXP");
+    overlay(g.trial, "RANK UP", "Rank " + g.trial + " Hunter");
+    sfx("clear");
+
+    save();
+    render();
+  }
+
+  function undoDungeon(id) {
+    var g = findDungeon(id);
+    if (!g || !g.done) return;
+
+    var p = g.paid || { xp: dgXp(g), a: attrList(g) };
+
+    g.done = false;
+    delete g.paid;
+    S.doneD = Math.max(0, S.doneD - 1);
+
+    if (g.doneOn) {
+      logAct(g.doneOn, -1);
+      delete g.doneOn;
+    }
+
+    if (g.trial && S.rank === g.trial) S.rank = DORDER[DORDER.indexOf(g.trial) - 1];
+
+    lose(p.xp);
+    p.a.forEach(function (key) {
+      loseAttr(key, p.xp);
+    });
+
+    toast("[SYSTEM] Dungeon restored · -" + p.xp + " EXP");
+    sfx("undo");
+    save();
+    render();
+  }
+
+  function swap(list, item, dir, group) {
+    var i = group.indexOf(item);
+    var other = group[i + dir];
+    if (i < 0 || !other) return false;
+
+    var a = list.indexOf(item);
+    var b = list.indexOf(other);
+    list[a] = other;
+    list[b] = item;
+    return true;
+  }
+
+  function moveQuest(id, dir) {
+    var q = findQuest(id);
+    if (!q) return;
+
+    var group = S.quests.filter(function (x) {
+      return matchTag(x) && !x.done && repOf(x) === repOf(q) && availableToday(x);
+    });
+
+    if (swap(S.quests, q, dir, group)) {
+      sfx("tick");
+      save();
+      render();
+    }
+  }
+
+  function toast(msg) {
+    var el = document.createElement("div");
+    el.className = "toast mono";
+    el.textContent = msg;
+    $("toasts").appendChild(el);
+    if (msg.indexOf("[ERROR]") === 0) sfx("error");
+    setTimeout(function () {
+      el.remove();
+    }, 3500);
+  }
+
+  function openDialog(html, wide) {
+    var d = $("dlg");
+    d.className = wide ? "wide" : "";
+    d.innerHTML = html;
+    d.showModal();
+    return d;
+  }
+
+  function diffOptions(sel) {
+    return Object.keys(DIFF)
+      .map(function (k) {
+        return '<option value="' + k + '"' + (k === sel ? " selected" : "") + ">" + k + " (+" + DIFF[k] + ")</option>";
+      })
+      .join("");
+  }
+
+  function attrChecks(sel) {
+    return ATTRS.map(function (a, i) {
+      var on = sel ? sel.indexOf(a[0]) >= 0 : i === 0;
+      return (
+        "<label>" +
+          '<input type="checkbox" value="' + a[0] + '"' + (on ? " checked" : "") + "> " +
+          a[1] +
+        "</label>"
+      );
+    }).join("");
+  }
+
+  function tagField(list, inputId) {
+    var all = allTags();
+
+    return (
+      '<div class="tagfield">' +
+        '<input class="tag-input" id="' + inputId + '" maxlength="120" placeholder="Tags, separated by commas (optional)" value="' + esc(list.join(", ")) + '">' +
+        (all.length
+          ? '<div class="tagpick">' +
+              all.map(function (t) {
+                return '<button type="button" class="tag" data-addtag="' + esc(t) + '">+ ' + esc(t) + "</button>";
+              }).join("") +
+            "</div>"
+          : "") +
+      "</div>"
+    );
+  }
+
+  function wireTags(root) {
+    var input = root.querySelector(".tag-input");
+    if (!input) return;
+
+    root.querySelectorAll("[data-addtag]").forEach(function (b) {
+      b.onclick = function () {
+        var list = parseTags(input.value);
+        var t = b.dataset.addtag;
+        var i = list.indexOf(t);
+
+        if (i >= 0) list.splice(i, 1);
+        else if (list.length < MAX_TAGS) list.push(t);
+
+        input.value = list.join(", ");
+      };
+    });
+  }
+
+  function chosenAttrs(form) {
+    return Array.prototype.map.call(form.querySelectorAll(".attrs input:checked"), function (c) {
+      return c.value;
+    });
+  }
+
+  function editQuest(id) {
+    var q = findQuest(id);
+    if (!q) return;
+
+    var d = openDialog(
+      '<form id="eqf" class="stack">' +
+        '<div class="lbl">Edit quest</div>' +
+        '<input id="eqt" required maxlength="80" value="' + esc(q.t) + '">' +
+        '<textarea id="eqdesc" rows="3" maxlength="300" placeholder="Description (optional)">' + esc(q.desc) + "</textarea>" +
+        '<textarea id="eqsubs" rows="3" placeholder="Subtasks, one per line">' +
+          esc(q.subs.map(function (s) { return s.t; }).join("\n")) +
+        "</textarea>" +
+        '<select id="eqd">' + diffOptions(q.d) + "</select>" +
+        '<select id="eqrep">' + repOptions(repOf(q)) + "</select>" +
+        dayChecks("eqdays", q.days && q.days.length ? q.days : [todayDow()]) +
+        '<div class="attrs">' + attrChecks(attrList(q)) + "</div>" +
+        '<label class="chip" id="eqduew">Deadline <input type="date" id="eqdue" value="' + esc(q.due) + '"></label>' +
+        tagField(q.tags, "eqg") +
+        '<div class="row">' +
+          '<button class="btn">Save changes</button>' +
+          '<button type="button" class="btn red" id="eqc">Cancel</button>' +
+        "</div>" +
+      "</form>",
+      true
+    );
+
+    var form = $("eqf");
+    wireTags(form);
+    wireRep("eqrep", "eqdays", "eqduew");
+
+    $("eqc").onclick = function () {
+      d.close();
+    };
+
+    form.onsubmit = function (e) {
+      e.preventDefault();
+
+      var chosen = chosenAttrs(form);
+      if (!chosen.length) {
+        toast("[ERROR] Choose at least one attribute");
+        return;
+      }
+
+      var title = $("eqt").value.trim();
+      if (!title) {
+        toast("[ERROR] Quest needs a name");
+        return;
+      }
+
+      var repKind = $("eqrep").value;
+      var repDays = repKind === "weekly" ? chosenDays($("eqdays")) : [];
+      if (repKind === "weekly" && !repDays.length) {
+        toast("[ERROR] Pick at least one day of the week");
+        return;
+      }
+
+      q.t = title;
+      q.desc = $("eqdesc").value.trim();
+      q.d = $("eqd").value;
+      q.a = chosen;
+      q.tags = parseTags($("eqg").value);
+      q.rep = repKind;
+      if (repKind === "weekly") q.days = repDays;
+      else delete q.days;
+      q.due = repKind === "once" ? $("eqdue").value : "";
+      if (q.pen && (!q.due || q.due >= today())) refundOverdue(q);
+      q.subs = parseSteps($("eqsubs").value, q.subs);
+
+      save();
+      d.close();
+      toast("[SYSTEM] Quest updated");
+      render();
+    };
+  }
+
+  function editDaily(id) {
+    var t = findDaily(id);
+    if (!t) return;
+
+    var d = openDialog(
+      '<form id="dyef" class="stack">' +
+        '<div class="lbl">Edit daily</div>' +
+        '<select id="dyec">' + catOptions(t.c) + "</select>" +
+        '<input id="dyet" required maxlength="80" value="' + esc(t.t) + '">' +
+        '<input id="dyeo" maxlength="120" placeholder="Objective" value="' + esc(t.o) + '">' +
+        '<label class="chip">Completion <select id="dyem">' + modeOptions(t.mode) + "</select></label>" +
+        '<label class="chip">Schedule <select id="dyer">' + schedOptions(t.rep) + "</select></label>" +
+        dayChecks("dyed", t.days || []) +
+        '<label class="chip" id="dyegw">Daily time target (min, 0 = none) <input type="number" id="dyeg" min="0" max="600" step="5" value="' + (t.goal || 0) + '" style="width: 90px"></label>' +
+        '<div class="row">' +
+          '<button class="btn">Save changes</button>' +
+          '<button type="button" class="btn red" id="dyecx">Cancel</button>' +
+        "</div>" +
+      "</form>",
+      false
+    );
+
+    var syncEg = function () {
+      var wealth = $("dyec").value === "wlt";
+      if (wealth) $("dyem").value = "check";
+      $("dyem").disabled = wealth;
+
+      var timer = $("dyem").value === "timer";
+      $("dyeg").disabled = !timer;
+      $("dyegw").style.display = timer ? "" : "none";
+    };
+    $("dyec").onchange = syncEg;
+    $("dyem").onchange = syncEg;
+    syncEg();
+    wireRep("dyer", "dyed", null);
+
+    $("dyecx").onclick = function () {
+      d.close();
+    };
+
+    $("dyef").onsubmit = function (e) {
+      e.preventDefault();
+
+      var title = $("dyet").value.trim();
+      if (!title) {
+        toast("[ERROR] Daily needs a name");
+        return;
+      }
+
+      var weekly = $("dyer").value === "weekly";
+      var picked = weekly ? chosenDays($("dyed")) : [];
+      if (weekly && !picked.length) {
+        toast("[ERROR] Pick at least one day");
+        return;
+      }
+
+      t.c = $("dyec").value;
+      t.t = title;
+
+      if (weekly && picked.length < 7) {
+        t.rep = "weekly";
+        t.days = picked;
+      } else {
+        t.rep = "daily";
+        delete t.days;
+      }
+      t.o = $("dyeo").value.trim();
+
+      var timerMode = t.c !== "wlt" && $("dyem").value === "timer";
+      t.mode = timerMode ? "timer" : "check";
+
+      var eg = timerMode ? Math.max(0, Math.min(600, parseInt($("dyeg").value, 10) || 0)) : 0;
+      if (eg) t.goal = eg;
+      else delete t.goal;
+
+      save();
+      d.close();
+      toast("[SYSTEM] Daily updated");
+      if (!checkGoal(t.c)) render();
+    };
+  }
+
+  function subList(q) {
+    if (!q.subs.length) return "";
+
+    var n = q.subs.filter(function (s) {
+      return s.done;
+    }).length;
+
+    var rows = q.subs
+      .map(function (s, i) {
+        return (
+          '<label class="' + (s.done ? "on" : "") + '">' +
+            '<input type="checkbox" data-sub="' + q.id + ":" + i + '"' +
+            (s.done ? " checked" : "") + ((q.done || !availableToday(q)) ? " disabled" : "") + "> " +
+            esc(s.t) +
+          "</label>"
+        );
+      })
+      .join("");
+
+    return (
+      '<span class="subs">' +
+        '<small class="mono">' + n + " / " + q.subs.length + " subtasks</small>" +
+        rows +
+      "</span>"
+    );
+  }
+
+  function moveButtons(prefix, id, pos) {
+    return (
+      '<button class="btn sm" data-' + prefix + "up=\"" + id + '"' + (pos.up ? "" : " disabled") + ' aria-label="Move up">▲</button>' +
+      '<button class="btn sm" data-' + prefix + "down=\"" + id + '"' + (pos.down ? "" : " disabled") + ' aria-label="Move down">▼</button>'
+    );
+  }
+
+  function qRow(q, pos) {
+    var names = attrList(q).map(attrName).join(", ");
+
+    var tags = q.tags
+      .map(function (t) {
+        return '<button class="tag" data-filter="' + esc(t) + '">#' + esc(t) + "</button>";
+      })
+      .join("");
+
+    return (
+      '<div class="q' + (q.done ? " done" : "") + (q.id === flashId ? " flash" : "") + '">' +
+        '<div class="qt">' + esc(q.t) +
+          "<small>" + names + "</small>" + repBadge(q) + dueBadge(q) +
+          (q.desc ? '<span class="desc">' + esc(q.desc) + "</span>" : "") +
+          (tags ? '<span class="tags">' + tags + "</span>" : "") +
+          subList(q) +
+        "</div>" +
+        '<span class="pill mono">+' + DIFF[q.d] + " EXP</span>" +
+        (q.done
+          ? '<span class="pill" style="color: var(--ok)">Cleared</span>' +
+            '<button class="btn sm" data-undo="' + q.id + '">Restore</button>'
+          : availableToday(q)
+            ? '<button class="btn sm" data-done="' + q.id + '">Complete</button>'
+            : '<button class="btn sm" disabled>Not today</button>') +
+        (pos ? moveButtons("q", q.id, pos) : "") +
+        '<button class="btn sm" data-qedit="' + q.id + '">Edit</button>' +
+        '<button class="btn sm red" data-del="' + q.id + '" aria-label="Delete">✕</button>' +
+      "</div>"
+    );
+  }
+
+  function trainable(c) {
+    return isAttr(c) && c !== "wlt";
+  }
+
+  function dailyFor(c) {
+    return S.dailies.find(function (d) {
+      return d.c === c;
+    });
+  }
+
+  function trainedSecs(c) {
+    var day = today();
+    return S.train.log.reduce(function (n, t) {
+      return t.c === c && t.date === day ? n + t.secs : n;
+    }, 0);
+  }
+
+  function trainedXp(c) {
+    var day = today();
+    return S.train.log.reduce(function (n, t) {
+      return t.c === c && t.date === day ? n + t.xp : n;
+    }, 0);
+  }
+
+  function trainRoom(c) {
+    return Math.max(0, TRAIN_CAP - trainedXp(c));
+  }
+
+  function clock(ms, up) {
+    var s = Math.max(0, up ? Math.floor(ms / 1000) : Math.ceil(ms / 1000));
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    return (h ? h + ":" + pad2(m) : pad2(m)) + ":" + pad2(s % 60);
+  }
+
+  function minText(secs) {
+    return Math.floor(secs / 60) + " min";
+  }
+
+  function timerElapsed(t, now) {
+    return t.acc + (t.startedAt ? now - t.startedAt : 0);
+  }
+
+  function timerCapMs(t) {
+    return (t.target || TRAIN_MAX) * 60000;
+  }
+
+  function recordSession(c, secs, manual) {
+    secs = Math.min(Math.floor(secs), TRAIN_MAX * 60);
+
+    if (secs < TRAIN_MIN * 60) {
+      toast("[ERROR] Sessions under " + TRAIN_MIN + " minutes don’t count");
+      return false;
+    }
+
+    var raw = Math.floor(secs / 60) * TRAIN_RATE;
+    var xp = Math.min(raw, trainRoom(c));
+    var bonus = xp ? boostXp(xp, [c]) : 0;
+    var day = today();
+    var ups = 0;
+    var attrUps = 0;
+
+    S.train.log.push({ id: S.train.next++, c: c, secs: secs, xp: xp, bonus: bonus, date: day, at: Date.now(), manual: !!manual });
+    S.train.total += secs;
+    S.train.log = S.train.log.slice(-300);
+    logAct(day, 1);
+    bumpStreak();
+
+    if (xp) {
+      ups = gain(xp + bonus);
+      attrUps = gainAttr(c, xp + bonus);
+    }
+
+    toast("[TRAINING] " + attrName(c) + " · " + minText(secs) + " · +" + (xp + bonus) + " EXP" + (xp < raw ? " (daily cap reached)" : ""));
+    sfx(ups ? "level" : attrUps ? "attr" : "done");
+    return true;
+  }
+
+  function checkGoal(c) {
+    var d = dailyFor(c);
+    if (!d || !d.goal || d.done || trainedSecs(c) < d.goal * 60) return false;
+
+    d.auto = true;
+    completeDaily(d.id);
+    return true;
+  }
+
+  function afterTraining(c) {
+    if (!checkGoal(c)) {
+      save();
+      render();
+    }
+  }
+
+  function undoSession(id) {
+    var i = S.train.log.findIndex(function (t) {
+      return t.id === id;
+    });
+    if (i < 0) return;
+
+    var t = S.train.log[i];
+    S.train.log.splice(i, 1);
+    logAct(t.date, -1);
+
+    S.train.total = Math.max(0, S.train.total - t.secs);
+
+    var paidXp = t.xp + (t.bonus || 0);
+    if (paidXp) {
+      lose(paidXp);
+      loseAttr(t.c, paidXp);
+    }
+
+    var d = dailyFor(t.c);
+    if (d && d.done && d.auto && d.goal && trainedSecs(t.c) < d.goal * 60) undoDaily(d.id);
+
+    toast("[SYSTEM] Session removed · -" + paidXp + " EXP");
+    sfx("undo");
+    save();
+    render();
+  }
+
+  function startTimer(c, target) {
+    if (S.train.timer || !trainable(c)) return;
+
+    S.train.timer = { c: c, startedAt: Date.now(), acc: 0, target: target || 0 };
+    askNotify();
+    sfx("tick");
+    save();
+    toast("[TRAINING] Timer started · " + attrName(c) + (target ? " · " + target + " min" : ""));
+    render();
+  }
+
+  function pauseTimer() {
+    var t = S.train.timer;
+    if (!t || !t.startedAt) return;
+
+    t.acc = timerElapsed(t, Date.now());
+    t.startedAt = null;
+    sfx("tick");
+    save();
+    render();
+  }
+
+  function resumeTimer() {
+    var t = S.train.timer;
+    if (!t || t.startedAt) return;
+
+    t.startedAt = Date.now();
+    sfx("tick");
+    save();
+    render();
+  }
+
+  function finishTimer() {
+    var t = S.train.timer;
+    if (!t) return;
+
+    var ms = Math.min(timerElapsed(t, Date.now()), timerCapMs(t));
+    S.train.timer = null;
+
+    if (recordSession(t.c, ms / 1000, false)) {
+      afterTraining(t.c);
+    } else {
+      save();
+      render();
+    }
+  }
+
+  function dropTimer() {
+    S.train.timer = null;
+    sfx("undo");
+    save();
+    render();
+  }
+
+  function stopTimer() {
+    var t = S.train.timer;
+    if (!t) return;
+
+    var el = Math.min(timerElapsed(t, Date.now()), timerCapMs(t));
+    if (el >= TRAIN_MIN * 60000) {
+      finishTimer();
+      return;
+    }
+
+    var d = openDialog(
+      '<p class="mono">[ NOTICE ] Sessions under ' + TRAIN_MIN + " minutes don’t count. Stopping now discards this one.</p>" +
+      '<div class="row">' +
+        '<button class="btn red" id="tsy">Discard session</button>' +
+        '<button class="btn" id="tsn">Keep going</button>' +
+      "</div>",
+      false
+    );
+
+    $("tsn").onclick = function () {
+      d.close();
+    };
+
+    $("tsy").onclick = function () {
+      d.close();
+      dropTimer();
+    };
+  }
+
+  function discardTimer() {
+    if (!S.train.timer) return;
+
+    var d = openDialog(
+      '<p class="mono">[ WARNING ] Discard this session? Nothing will be recorded.</p>' +
+      '<div class="row">' +
+        '<button class="btn red" id="tdy">Discard</button>' +
+        '<button class="btn" id="tdn">Keep going</button>' +
+      "</div>",
+      false
+    );
+
+    $("tdn").onclick = function () {
+      d.close();
+    };
+
+    $("tdy").onclick = function () {
+      d.close();
+      dropTimer();
+    };
+  }
+
+  function openTimer(c) {
+    if (S.train.timer || !trainable(c)) return;
+
+    var d = dailyFor(c);
+    var leftMin = d && d.goal ? Math.ceil(Math.max(0, d.goal * 60 - trainedSecs(c)) / 60) : 0;
+    var room = trainRoom(c);
+
+    var chips = TRAIN_PRESETS.map(function (m) {
+      return '<button type="button" class="tag" data-preset="' + m + '">' + m + " min</button>";
+    });
+
+    if (leftMin >= TRAIN_MIN) {
+      var fin = Math.min(TRAIN_MAX, leftMin);
+      chips.unshift('<button type="button" class="tag" data-preset="' + fin + '">Finish target (' + fin + " min)</button>");
+    }
+
+    var dlg = openDialog(
+      '<form id="tf" class="stack">' +
+        '<div class="lbl">Start timer · ' + attrName(c) + "</div>" +
+        '<select id="tmode">' +
+          '<option value="down">Countdown: I set the minutes</option>' +
+          '<option value="up">Open-ended: count up</option>' +
+        "</select>" +
+        '<div id="tdown" class="stack">' +
+          '<div class="tagbar" style="margin: 0">' + chips.join("") + "</div>" +
+          '<label class="chip">Minutes <input type="number" id="tmin" min="' + TRAIN_MIN + '" max="' + TRAIN_MAX + '" step="1" value="' + S.train.last + '" style="width: 90px"></label>' +
+        "</div>" +
+        '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 0">' +
+          "Each full minute gives " + TRAIN_RATE + " EXP to " + attrName(c) + " and your main level. " +
+          (room
+            ? room + " EXP left today for this attribute."
+            : "Daily cap reached: more time still counts toward your target, but gives no EXP.") +
+          " Sessions run " + TRAIN_MIN + " to " + TRAIN_MAX + " minutes." +
+        "</p>" +
+        '<div class="row">' +
+          '<button class="btn">Start</button>' +
+          '<button type="button" class="btn red" id="tcx">Cancel</button>' +
+        "</div>" +
+      "</form>",
+      true
+    );
+
+    var mode = $("tmode");
+
+    mode.onchange = function () {
+      $("tdown").style.display = mode.value === "down" ? "" : "none";
+    };
+
+    dlg.querySelectorAll("[data-preset]").forEach(function (b) {
+      b.onclick = function () {
+        $("tmin").value = b.dataset.preset;
+      };
+    });
+
+    $("tcx").onclick = function () {
+      dlg.close();
+    };
+
+    $("tf").onsubmit = function (e) {
+      e.preventDefault();
+
+      var target = 0;
+
+      if (mode.value === "down") {
+        target = parseInt($("tmin").value, 10);
+
+        if (!(target >= TRAIN_MIN && target <= TRAIN_MAX)) {
+          toast("[ERROR] Minutes must be " + TRAIN_MIN + " to " + TRAIN_MAX);
+          return;
+        }
+
+        S.train.last = target;
+      }
+
+      dlg.close();
+      startTimer(c, target);
+    };
+  }
+
+  function openLog(c) {
+    if (!trainable(c)) return;
+
+    var dlg = openDialog(
+      '<form id="lf" class="stack">' +
+        '<div class="lbl">Log time · ' + attrName(c) + "</div>" +
+        '<input type="number" id="lmin" required min="' + TRAIN_MIN + '" max="' + TRAIN_MAX + '" step="1" placeholder="Minutes you trained today">' +
+        '<p class="mono" style="color: var(--warn); font-size: 13px; margin: 0">' +
+          "Use this if you trained without the timer. It counts exactly the same, so be honest, Player. " +
+          TRAIN_MIN + " to " + TRAIN_MAX + " minutes per entry." +
+        "</p>" +
+        '<div class="row">' +
+          '<button class="btn">Log time</button>' +
+          '<button type="button" class="btn red" id="lcx">Cancel</button>' +
+        "</div>" +
+      "</form>",
+      false
+    );
+
+    $("lcx").onclick = function () {
+      dlg.close();
+    };
+
+    $("lf").onsubmit = function (e) {
+      e.preventDefault();
+
+      var mins = parseInt($("lmin").value, 10);
+
+      if (!(mins >= TRAIN_MIN && mins <= TRAIN_MAX)) {
+        toast("[ERROR] Minutes must be " + TRAIN_MIN + " to " + TRAIN_MAX);
+        return;
+      }
+
+      dlg.close();
+      if (recordSession(c, mins * 60, true)) afterTraining(c);
+    };
+  }
+
+  function tickTimer() {
+    var t = S.train.timer;
+    var chip = $("tTimer");
+
+    if (!t) {
+      if (chip) chip.style.display = "none";
+      document.title = titleAlert || BASE_TITLE;
+      return;
+    }
+
+    var now = Date.now();
+    var el = timerElapsed(t, now);
+    var cap = timerCapMs(t);
+
+    if (t.startedAt && el >= cap) {
+      toast(t.target ? "[TIMER] Time’s up! Session complete." : "[TIMER] Maximum session length reached.");
+      sfx("clear");
+      alertTimer(
+        t.target ? "Time’s up!" : "Max session reached",
+        attrName(t.c) + " · " + Math.floor(cap / 60000) + " min logged. Your EXP is ready."
+      );
+      finishTimer();
+      return;
+    }
+
+    var shown = clock(t.target ? cap - el : el, !t.target);
+    document.title = (t.startedAt ? "⏱ " : "⏸ ") + shown + " · " + BASE_TITLE;
+    var d = dailyFor(t.c);
+    var live = trainedSecs(t.c) + Math.floor(el / 1000);
+    var ratio = t.target ? el / cap : d && d.goal ? live / (d.goal * 60) : 0;
+
+    if (chip) {
+      chip.style.display = "";
+      chip.textContent = "⏱ " + shown + " · " + attrName(t.c) + (t.startedAt ? "" : " (paused)");
+    }
+
+    var big = $("tmr");
+    if (big) big.textContent = shown;
+
+    var sub = $("tmrsub");
+    if (sub) {
+      sub.textContent =
+        (t.target ? t.target + " min countdown" : "Count up") +
+        (d && d.goal ? " · Today " + Math.floor(live / 60) + " / " + d.goal + " min" : "");
+    }
+
+    var bar = $("tmrbar");
+    if (bar) bar.style.width = Math.max(0, Math.min(100, Math.round(ratio * 100))) + "%";
+  }
+
+  function initTimerChip() {
+    var exp = $("tExp");
+    var host = exp && exp.parentNode;
+    if (!host || !host.parentNode || $("tTimer")) return;
+
+    var chip = document.createElement("span");
+    chip.className = "chip mono live";
+    chip.id = "tTimer";
+    chip.style.display = "none";
+    chip.title = "Training timer. Click to open.";
+    chip.onclick = function () {
+      location.hash = "#daily";
+    };
+    host.parentNode.insertBefore(chip, host.nextSibling);
+  }
+
+  function timerCard() {
+    var t = S.train.timer;
+    if (!t) return "";
+
+    var paused = !t.startedAt;
+
+    return (
+      '<div class="card timer' + (paused ? " paused" : "") + '">' +
+        '<div class="row" style="justify-content: space-between">' +
+          '<span class="lbl">Training · ' + attrName(t.c) + (paused ? " · Paused" : "") + "</span>" +
+          '<span class="mono" style="color: var(--tx2); font-size: 13px" id="tmrsub"></span>' +
+        "</div>" +
+        '<div class="tclock mono" id="tmr">--:--</div>' +
+        '<div class="bar"><i id="tmrbar" style="width: 0%"></i></div>' +
+        '<div class="row" style="margin-top: 12px">' +
+          (paused
+            ? '<button class="btn" data-tresume="1">Resume</button>'
+            : '<button class="btn" data-tpause="1">Pause</button>') +
+          '<button class="btn" data-tstop="1">Stop and save</button>' +
+          '<button class="btn red" data-tcancel="1">Discard</button>' +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function trainNote() {
+    return (
+      '<p class="mono" style="color: var(--cy); font-size: 13px; margin: 8px 0 0">' +
+        "[ TRAINING ] Set a daily to Timer mode (any except Wealth) to run a timer: " + TRAIN_RATE + " EXP per minute, up to " + TRAIN_CAP +
+        " EXP per attribute each day. Give it a time target and it completes itself when you reach it. Yes / No dailies are just ticked off." +
+      "</p>"
+    );
+  }
+
+  function sessionRow(t) {
+    var when =
+      t.date === today()
+        ? new Date(t.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+        : t.date;
+
+    return (
+      '<div class="q">' +
+        '<div class="qt">' + attrName(t.c) +
+          "<small>" + minText(t.secs) + " · " + (t.manual ? "Logged" : "Timer") + " · " + when + "</small>" +
+        "</div>" +
+        '<span class="pill mono">+' + (t.xp + (t.bonus || 0)) + " EXP</span>" +
+        '<button class="btn sm red" data-sundo="' + t.id + '" aria-label="Remove session">✕</button>' +
+      "</div>"
+    );
+  }
+
+  function trainingLog() {
+    var rows = S.train.log.slice(-8).reverse();
+
+    var caps = ATTRS.filter(function (a) {
+      return trainable(a[0]) && trainedXp(a[0]) > 0;
+    }).map(function (a) {
+      var x = trainedXp(a[0]);
+      return a[1] + " " + x + "/" + TRAIN_CAP + (x >= TRAIN_CAP ? " (cap)" : "");
+    });
+
+    return (
+      '<div class="card">' +
+        '<div class="lbl" style="margin-bottom: 6px">Training log</div>' +
+        (caps.length
+          ? '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 0 0 8px">Today’s training EXP: ' + caps.join(" · ") + "</p>"
+          : "") +
+        (rows.length
+          ? rows.map(sessionRow).join("")
+          : '<div class="empty">No sessions yet. Start a timer on one of your dailies.</div>') +
+      "</div>"
+    );
+  }
+
+  function dyRow(d) {
+    var t = S.train.timer;
+    var timing = !!t && t.c === d.c;
+    var off = !d.done && !availableToday(d);
+    var can = trainable(d.c) && d.mode === "timer" && !off;
+    var secs = trainedSecs(d.c);
+    var prog = "";
+
+    if (d.goal) {
+      var pct = Math.min(100, Math.round((secs / (d.goal * 60)) * 100));
+      prog =
+        '<span class="mono desc">' + Math.floor(secs / 60) + " / " + d.goal + " min today" +
+          (secs >= d.goal * 60 ? " · target reached" : "") + "</span>" +
+        '<span class="gbar"><i style="width: ' + pct + '%"></i></span>';
+    } else if (can && secs) {
+      prog = '<span class="mono desc">Trained ' + Math.floor(secs / 60) + " min today</span>";
+    }
+
+    var status = d.done
+      ? '<span class="pill" style="color: var(--ok)">Done</span>' +
+        '<button class="btn sm" data-dyundo="' + d.id + '">Undo</button>'
+      : off
+        ? '<span class="pill">Off today · next ' + nextDayText(d) + "</span>"
+      : d.goal
+        ? '<span class="pill">Time target</span>'
+        : '<button class="btn sm" data-dydone="' + d.id + '">Complete</button>';
+
+    var train = "";
+    if (timing) {
+      train = '<span class="pill mono" style="color: var(--cy)">Timing…</span>';
+    } else if (can) {
+      train = '<button class="btn sm" data-tstart="' + d.c + '"' + (t ? ' disabled title="Another timer is running"' : "") + ">Start timer</button>";
+    }
+    if (can) train += '<button class="btn sm" data-tlog="' + d.c + '">Log time</button>';
+
+    return (
+      '<div class="q' + (d.done ? " done" : "") + (off ? " off" : "") + (flashId === "d" + d.id ? " flash" : "") + '">' +
+        '<div class="qt">' + esc(d.t) +
+          "<small>" + attrName(d.c) + " · " + (d.mode === "timer" ? "Timer" : "Yes / No") + (d.rep === "weekly" ? " · " + daysLabel(d.days) : "") + "</small>" +
+          (d.o ? '<span class="desc">' + esc(d.o) + "</span>" : "") +
+          prog +
+        "</div>" +
+        '<span class="pill mono">+' + DAILY_XP + " EXP</span>" +
+        status +
+        train +
+        '<button class="btn sm" data-dyedit="' + d.id + '">Edit</button>' +
+        '<button class="btn sm red" data-dydel="' + d.id + '" aria-label="Delete">✕</button>' +
+      "</div>"
+    );
+  }
+
+  function stepProgress(g, s) {
+    if (s.k === "dailies") return "";
+
+    var v = s.k === "q" ? S.doneQ - g.baseQ : S.streak;
+
+    v = s.done ? s.n : Math.max(0, Math.min(s.n, v));
+    return " (" + v + "/" + s.n + ")";
+  }
+
+  function dgCard(g) {
+    var total = g.steps.length;
+    var count = g.steps.filter(function (s) {
+      return s.done;
+    }).length;
+    var pct = Math.round((count / total) * 100);
+    var ready = count === total;
+
+    var steps = g.steps
+      .map(function (s) {
+        return (
+          '<label class="' + (s.done ? "on" : "") + '">' +
+            '<input type="checkbox" disabled' + (s.done ? " checked" : "") + "> " +
+            esc(s.t) + stepProgress(g, s) +
+          "</label>"
+        );
+      })
+      .join("");
+
+    return (
+      '<div class="card dg trial' + (g.done ? " cleared" : "") + '">' +
+        '<div class="dg-head">' +
+          '<span class="rk rk-' + g.r + '">' + g.r + "</span>" +
+          '<div class="dg-title">' + esc(g.t) +
+            "<small>Rank-up trial · " + count + " / " + total + " requirements</small>" +
+            (g.desc ? '<span class="desc">' + esc(g.desc) + "</span>" : "") +
+          "</div>" +
+          '<span class="pill mono">+' + dgXp(g) + " EXP</span>" +
+          (g.done
+            ? '<span class="pill" style="color: var(--ok)">Cleared</span>' +
+              '<button class="btn sm" data-dundo="' + g.id + '">Restore</button>'
+            : '<button class="btn sm" data-dclear="' + g.id + '"' + (ready ? "" : " disabled") + ">Rank up</button>") +
+        "</div>" +
+        '<div class="bar"><i style="width: ' + pct + '%"></i></div>' +
+        '<div class="dg-steps">' + steps + "</div>" +
+      "</div>"
+    );
+  }
+
+  function tagBar() {
+    var all = allTags();
+    if (!all.length) return "";
+
+    return (
+      '<div class="tagbar">' +
+        '<button class="tag' + (tagFilter ? "" : " on") + '" data-filter="">All (' + tabQuests().length + ")</button>" +
+        all
+          .map(function (t) {
+            var n = tabQuests().filter(function (q) {
+              return q.tags.indexOf(t) >= 0;
+            }).length;
+            return (
+              '<button class="tag' + (tagFilter === t ? " on" : "") + '" data-filter="' + esc(t) + '">#' +
+              esc(t) + " (" + n + ")</button>"
+            );
+          })
+          .join("") +
+      "</div>"
+    );
+  }
+
+  function radar() {
+    var cx = 190;
+    var cy = 160;
+    var R = 110;
+
+    var vals = ATTRS.map(function (a) {
+      return S.attrs[a[0]] + S.aexp[a[0]] / attrNeed(S.attrs[a[0]]);
+    });
+
+    var max = Math.max(5, Math.ceil(Math.max.apply(null, vals) / 5) * 5);
+
+    function pt(i, f) {
+      var ang = -Math.PI / 2 + (i * 2 * Math.PI) / ATTRS.length;
+      return [
+        Math.round((cx + Math.cos(ang) * R * f) * 10) / 10,
+        Math.round((cy + Math.sin(ang) * R * f) * 10) / 10
+      ];
+    }
+
+    var rings = [0.25, 0.5, 0.75, 1]
+      .map(function (f) {
+        var points = ATTRS.map(function (a, i) {
+          return pt(i, f).join(",");
+        }).join(" ");
+        return '<polygon points="' + points + '" style="fill: none; stroke: var(--bd)"/>';
+      })
+      .join("");
+
+    var axes = ATTRS.map(function (a, i) {
+      var p = pt(i, 1);
+      return '<line x1="' + cx + '" y1="' + cy + '" x2="' + p[0] + '" y2="' + p[1] + '" style="stroke: var(--bd)"/>';
+    }).join("");
+
+    var shape = ATTRS.map(function (a, i) {
+      return pt(i, vals[i] / max).join(",");
+    }).join(" ");
+
+    var dots = ATTRS.map(function (a, i) {
+      var p = pt(i, vals[i] / max);
+      return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3.5" style="fill: var(--cy)"/>';
+    }).join("");
+
+    var labels = ATTRS.map(function (a, i) {
+      var p = pt(i, 1.2);
+      var anchor = p[0] < cx - 5 ? "end" : p[0] > cx + 5 ? "start" : "middle";
+      return (
+        '<text x="' + p[0] + '" y="' + p[1] + '" text-anchor="' + anchor + '" style="fill: var(--tx2); font-size: 12px">' + a[1] + "</text>" +
+        '<text x="' + p[0] + '" y="' + (p[1] + 15) + '" text-anchor="' + anchor + '" style="fill: var(--eb); font-size: 13px; font-weight: 700">Lv ' + S.attrs[a[0]] + "</text>"
+      );
+    }).join("");
+
+    return (
+      '<div class="card">' +
+        '<div class="lbl" style="margin-bottom: 6px">Attribute radar</div>' +
+        '<svg class="radar" viewBox="0 0 380 330" role="img" aria-label="Radar chart of attribute levels">' +
+          rings + axes +
+          '<polygon points="' + shape + '" style="fill: rgba(56, 189, 248, 0.22); stroke: var(--cy); stroke-width: 2"/>' +
+          dots + labels +
+        "</svg>" +
+        '<p class="mono" style="color: var(--mu); font-size: 12px; text-align: center; margin-bottom: 0">Scale: 0 to ' + max + "</p>" +
+      "</div>"
+    );
+  }
+
+  function doneFold(key, label, count, body) {
+    if (!count) return "";
+
+    return (
+      '<details class="fold" data-fold="' + key + '"' + (foldOpen[key] ? " open" : "") + ">" +
+        "<summary>" + label + " (" + count + ")</summary>" +
+        body +
+      "</details>"
+    );
+  }
+
+  function fmt(c) {
+    var abs = Math.abs(c) / 100;
+    return (c < 0 ? "-" : "") + S.money.cur + abs.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function monthLabel(ym) {
+    var p = ym.split("-");
+    return new Date(+p[0], +p[1] - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
+  }
+
+  function shiftMonth(ym, delta) {
+    var p = ym.split("-");
+    var d = new Date(+p[0], +p[1] - 1 + delta, 1);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  }
+
+  function sumTx(list, type) {
+    return list.reduce(function (total, t) {
+      return t.type === type ? total + t.c : total;
+    }, 0);
+  }
+
+  function moneyCats(type) {
+    var out = (type === "in" ? MONEY_IN : MONEY_OUT).slice();
+
+    S.money.tx.forEach(function (t) {
+      if (t.type !== type) return;
+
+      var low = t.cat.toLowerCase();
+      var known = out.some(function (c) {
+        return c.toLowerCase() === low;
+      });
+
+      if (!known) out.push(t.cat);
+    });
+
+    return out;
+  }
+
+  function catLists(prefix) {
+    return ["out", "in"]
+      .map(function (k) {
+        return (
+          '<datalist id="' + prefix + k + '">' +
+            moneyCats(k).map(function (c) {
+              return '<option value="' + esc(c) + '"></option>';
+            }).join("") +
+          "</datalist>"
+        );
+      })
+      .join("");
+  }
+
+  function walletName(k) {
+    return k === "dig" ? "Digital" : "Physical";
+  }
+
+  function otherWallet(k) {
+    return k === "dig" ? "phys" : "dig";
+  }
+
+  function walletFlow(w) {
+    return S.money.tx.reduce(function (total, t) {
+      if (t.type === "in") return t.w === w ? total + t.c : total;
+      if (t.type === "out") return t.w === w ? total - t.c : total;
+      return t.w === w ? total - t.c : total + t.c;
+    }, 0);
+  }
+
+  function walletBalance(w) {
+    return S.money.open[w] + walletFlow(w);
+  }
+
+  function typeOptions(sel) {
+    return [["out", "Expense"], ["in", "Income"], ["move", "Transfer"]]
+      .map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === sel ? " selected" : "") + ">" + o[1] + "</option>";
+      })
+      .join("");
+  }
+
+  function walletOptions(sel) {
+    return WALLETS.map(function (w) {
+      return '<option value="' + w[0] + '"' + (w[0] === sel ? " selected" : "") + ">" + w[1] + "</option>";
+    }).join("");
+  }
+
+  function typeName(type) {
+    return type === "in" ? "Income" : type === "move" ? "Transfer" : "Expense";
+  }
+
+  function wireMoneyType(typeId, catId, prefix, lblId) {
+    var sel = $(typeId);
+    var cat = $(catId);
+    if (!sel || !cat) return;
+
+    function sync() {
+      var move = sel.value === "move";
+      var lbl = $(lblId);
+
+      cat.style.display = move ? "none" : "";
+      if (!move) cat.setAttribute("list", prefix + (sel.value === "in" ? "in" : "out"));
+      if (lbl) lbl.textContent = move ? "From" : "Wallet";
+    }
+
+    sel.onchange = sync;
+    sync();
+  }
+
+  function readMoney(p) {
+    var amt = parseFloat($(p + "a").value);
+    var c = Math.round(amt * 100);
+    var date = $(p + "d").value;
+    var type = $(p + "t").value;
+
+    if (!(c > 0) || c > 1e11) {
+      toast("[ERROR] Enter an amount greater than 0");
+      return null;
+    }
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      toast("[ERROR] Pick a date");
+      return null;
+    }
+
+    if (type !== "in" && type !== "move") type = "out";
+
+    return {
+      type: type,
+      w: $(p + "w").value === "dig" ? "dig" : "phys",
+      c: c,
+      cat: type === "move" ? "Transfer" : $(p + "c").value.trim().slice(0, 20) || "Other",
+      note: $(p + "n").value.trim().slice(0, 80),
+      date: date
+    };
+  }
+
+  function findTx(id) {
+    return S.money.tx.find(function (t) {
+      return t.id === id;
+    });
+  }
+
+  function txAmt(t) {
+    return (t.type === "in" ? "+" : t.type === "out" ? "-" : "⇄ ") + fmt(t.c);
+  }
+
+  function txRow(t) {
+    var color = t.type === "in" ? "--ok" : t.type === "out" ? "--bad" : "--eb";
+
+    var small =
+      t.type === "move"
+        ? walletName(t.w) + " → " + walletName(otherWallet(t.w))
+        : (t.note ? esc(t.cat) + " · " : "") + walletName(t.w);
+
+    return (
+      '<div class="q">' +
+        '<div class="qt">' + esc(t.note || (t.type === "move" ? "Transfer" : t.cat)) +
+          "<small>" + small + " · " + t.date + "</small>" +
+        "</div>" +
+        '<span class="pill mono" style="color: var(' + color + ')">' + txAmt(t) + "</span>" +
+        '<button class="btn sm" data-medit="' + t.id + '">Edit</button>' +
+        '<button class="btn sm red" data-mdel="' + t.id + '" aria-label="Delete">✕</button>' +
+      "</div>"
+    );
+  }
+
+  function editMoney(id) {
+    var t = findTx(id);
+    if (!t) return;
+
+    var d = openDialog(
+      '<form id="mef" class="stack">' +
+        '<div class="lbl">Edit transaction</div>' +
+        '<select id="met">' + typeOptions(t.type) + "</select>" +
+        '<label class="chip"><span id="mewl">Wallet</span> <select id="mew">' + walletOptions(t.w) + "</select></label>" +
+        '<input type="number" id="mea" min="0.01" step="0.01" required value="' + (t.c / 100).toFixed(2) + '">' +
+        '<input id="mec" list="mle_' + (t.type === "in" ? "in" : "out") + '" maxlength="20" placeholder="Category" value="' + esc(t.type === "move" ? "" : t.cat) + '">' +
+        '<input id="men" maxlength="80" placeholder="Note (optional)" value="' + esc(t.note) + '">' +
+        '<input type="date" id="med" value="' + t.date + '">' +
+        '<div class="row">' +
+          '<button class="btn">Save changes</button>' +
+          '<button type="button" class="btn red" id="mecx">Cancel</button>' +
+        "</div>" +
+        catLists("mle_") +
+      "</form>",
+      true
+    );
+
+    wireMoneyType("met", "mec", "mle_", "mewl");
+
+    $("mecx").onclick = function () {
+      d.close();
+    };
+
+    $("mef").onsubmit = function (e) {
+      e.preventDefault();
+
+      var v = readMoney("me");
+      if (!v) return;
+
+      t.type = v.type;
+      t.w = v.w;
+      t.c = v.c;
+      t.cat = v.cat;
+      t.note = v.note;
+      t.date = v.date;
+
+      save();
+      d.close();
+      toast("[SYSTEM] Transaction updated");
+      render();
+    };
+  }
+
+  function confirmDeleteMoney(id) {
+    var t = findTx(id);
+    if (!t) return;
+
+    var d = openDialog(
+      '<p class="mono">[ WARNING ] Delete ' + esc(t.note || t.cat) + " (" + txAmt(t) + ")?</p>" +
+      '<div class="row">' +
+        '<button class="btn red" id="mdy">Delete</button>' +
+        '<button class="btn" id="mdn">Cancel</button>' +
+      "</div>",
+      false
+    );
+
+    $("mdn").onclick = function () {
+      d.close();
+    };
+
+    $("mdy").onclick = function () {
+      S.money.tx = S.money.tx.filter(function (x) {
+        return x.id !== id;
+      });
+      save();
+      d.close();
+      toast("[SYSTEM] Transaction deleted");
+      render();
+    };
+  }
+
+  function fmtStamp(ts) {
+    return new Date(ts).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+
+  function fmtDay(ts) {
+    return new Date(ts).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function bossSigil(cat) {
+    var tag = cat === "all" ? "ALL" : cat.toUpperCase();
+
+    return (
+      '<svg class="sigil" viewBox="0 0 120 120" role="img" aria-label="' + esc(bossLabel(cat)) + ' boss emblem" style="color: ' + BOSS_COLORS[cat] + '">' +
+        '<polygon points="60,6 108,33 108,87 60,114 12,87 12,33" fill="none" stroke="currentColor" stroke-width="2.5"/>' +
+        '<polygon points="60,22 94,41 94,79 60,98 26,79 26,41" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-opacity="0.5"/>' +
+        '<path d="M38 52 L52 58 L38 62 Z" fill="currentColor"/>' +
+        '<path d="M82 52 L68 58 L82 62 Z" fill="currentColor"/>' +
+        '<path d="M46 80 L60 86 L74 80" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>' +
+        '<text x="60" y="40" text-anchor="middle" font-size="11" font-weight="700" letter-spacing="2" fill="currentColor">' + tag + "</text>" +
+      "</svg>"
+    );
+  }
+
+  function bossCard(b) {
+    var hot = b.state === "defeat";
+    var lvl = bossLevelOf(b.cat);
+    var frac = lvl + bossExpOf(b.cat) / bossNeedOf(b.cat);
+    var pct = Math.max(0, Math.min(100, Math.round(((frac - b.start) / Math.max(1, b.req - b.start)) * 100)));
+    var label = bossLabel(b.cat);
+
+    function cell(name, value) {
+      return '<div><span class="lbl">' + name + "</span><b>" + value + "</b></div>";
+    }
+
+    var reward = hot
+      ? "Forfeited"
+      : "+" + b.reward + " EXP" + (b.cat === "all" ? " (Overall)" : " (" + label + " + Overall)");
+
+    var penalty = "-" + b.pen + " EXP daily" + (b.cat === "all" ? " (Overall)" : " (" + label + " + Overall)");
+
+    return (
+      '<div class="card boss' + (hot ? " hot" : "") + '">' +
+        bossSigil(b.cat) +
+        "<div>" +
+          '<div class="lbl boss-tag">' + (hot ? "Mission failed · penalty active" : "Boss incoming") + "</div>" +
+          '<div class="boss-name">' + esc(b.name) + "</div>" +
+          '<div class="mono" style="color: var(--tx2); font-size: 13px; margin-top: 2px">Category: ' + esc(label.toUpperCase()) + " BOSS</div>" +
+          '<div class="bgrid">' +
+            cell("Required level", b.req) +
+            cell("Current level", lvl) +
+            cell("Deadline", fmtStamp(b.due)) +
+            cell(hot ? "Next penalty in" : "Time remaining", '<span class="mono" id="bcd">' + fmtDur((hot ? b.due + b.pens * DAY_MS : b.due) - Date.now()) + "</span>") +
+            cell("Victory reward", reward) +
+            cell("Defeat penalty", penalty) +
+          "</div>" +
+          '<div class="bar"><i style="width: ' + pct + '%"></i></div>' +
+          '<div class="mono" style="color: var(--tx2); font-size: 13px">' +
+            "Level " + lvl + " of " + b.req + " · " + pct + "% of the way from Level " + b.start +
+          "</div>" +
+          '<p class="mono" style="margin: 10px 0 0; color: ' + (hot ? "var(--bad)" : "var(--cy)") + '">Mission objective: ' +
+            (hot
+              ? "Reach " + esc(label) + " Level " + b.req + " to end the penalty."
+              : "Reach " + esc(label) + " Level " + b.req + " before the deadline.") +
+          "</p>" +
+          (hot
+            ? '<p class="mono" style="margin: 6px 0 0; color: var(--tx2); font-size: 13px">Penalties applied: ' + b.pens +
+                " · Total lost: -" + b.penTotal + " EXP" + (b.lastPen ? " · Last: " + fmtDay(Date.parse(b.lastPen)) : "") + "</p>"
+            : "") +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function historyRow(h) {
+    var win = h.result === "victory";
+    var label = bossLabel(h.cat);
+
+    return (
+      '<div class="q bh' + (win ? "" : " lose") + '">' +
+        '<div class="qt">' + esc(h.name) +
+          "<small>" + esc(label.toUpperCase()) + " BOSS · Required level " + h.req + "</small>" +
+          "<small>Summoned " + fmtDay(h.at) + " · Deadline " + fmtDay(h.due) + " · Completed " + fmtDay(h.done) + "</small>" +
+        "</div>" +
+        (win
+          ? '<span class="pill mono" style="color: var(--ok)">VICTORY · +' + h.reward + " EXP</span>"
+          : '<span class="pill mono" style="color: var(--warn)">CLEARED AFTER DEFEAT · -' + h.penTotal + " EXP</span>") +
+      "</div>"
+    );
+  }
+
+  function openSummon() {
+    if (S.boss.cur) return;
+
+    var picked = null;
+
+    var tiles = BOSS_CATS.map(function (c) {
+      return (
+        '<label class="pick" style="--bc: ' + BOSS_COLORS[c] + '">' +
+          '<input type="radio" name="bcat" data-bpick="' + c + '">' +
+          "<b>" + esc(bossLabel(c).toUpperCase()) + "</b>" +
+          "<small>Level " + bossLevelOf(c) + "</small>" +
+        "</label>"
+      );
+    }).join("");
+
+    var d = openDialog(
+      '<div class="stack">' +
+        '<div class="lbl">Summon a boss</div>' +
+        '<div class="picks">' + tiles + "</div>" +
+        '<p class="mono" id="bpv" style="color: var(--tx2); font-size: 13px; margin: 0">Choose a category. The System sets the boss level, deadline, reward and penalty.</p>' +
+        '<p class="mono" style="color: var(--warn); font-size: 13px; margin: 0">Once summoned, the boss cannot be canceled or modified.</p>' +
+        '<div class="row">' +
+          '<button class="btn red" id="bgo" disabled>Confirm summon</button>' +
+          '<button class="btn" id="bno">Cancel</button>' +
+        "</div>" +
+      "</div>",
+      true
+    );
+
+    d.querySelectorAll("[data-bpick]").forEach(function (el) {
+      el.onchange = function () {
+        picked = el.dataset.bpick;
+
+        var req = generateBossLevel(picked);
+        var days = bossPrepDays(req);
+        var reward = picked === "all" ? BOSS_REWARD_ALL : BOSS_REWARD_ATTR;
+
+        $("bpv").textContent =
+          bossLabel(picked) + ": Level " + bossLevelOf(picked) + " → Boss Level " + req +
+          " · " + days + " days to prepare · Reward +" + reward + " EXP · Penalty -" + BOSS_PENALTY +
+          " EXP per day if you fail.";
+        $("bgo").disabled = false;
+      };
+    });
+
+    $("bno").onclick = function () {
+      d.close();
+    };
+
+    $("bgo").onclick = function () {
+      if (!picked || !summonBoss(picked)) return;
+      d.close();
+      render();
+    };
+  }
+
+  function bossPct(b) {
+    var frac = bossLevelOf(b.cat) + bossExpOf(b.cat) / bossNeedOf(b.cat);
+    return Math.max(0, Math.min(100, Math.round(((frac - b.start) / Math.max(1, b.req - b.start)) * 100)));
+  }
+
+  function bossAlert() {
+    var b = S.boss.cur;
+    if (!b) return "";
+
+    var failed = b.state === "defeat";
+    var urgent = failed || b.warned || b.due - Date.now() <= DAY_MS;
+    var label = bossLabel(b.cat);
+    var left = (failed ? b.due + b.pens * DAY_MS : b.due) - Date.now();
+
+    var tag = failed
+      ? "[ MISSION FAILED ] Penalty active"
+      : urgent
+        ? "[ WARNING ] Boss encounter approaching"
+        : "[ WARNING ] Boss encounter active";
+
+    var line = failed
+      ? "-" + b.pen + " EXP every day until you reach " + label + " Level " + b.req + "."
+      : "Reach " + label + " Level " + b.req + " before the deadline, or lose " + b.pen + " EXP per day.";
+
+    return (
+      '<div class="card boss-alert' + (urgent ? " urgent" : "") + (failed ? " failed" : "") + '" role="alert">' +
+        '<div class="ba-icon" aria-hidden="true">⚠</div>' +
+        '<div class="ba-body">' +
+          '<div class="lbl ba-tag">' + tag + "</div>" +
+          '<div class="ba-name">' + esc(b.name) + ' <small class="mono">' + esc(label.toUpperCase()) + " BOSS</small></div>" +
+          '<div class="mono ba-line">' + line + "</div>" +
+          '<div class="bar"><i style="width: ' + bossPct(b) + '%"></i></div>' +
+          '<div class="ba-foot mono">' +
+            "<span>" + esc(label) + " Lv " + bossLevelOf(b.cat) + " / " + b.req + "</span>" +
+            "<span>" + (failed ? "Next penalty in " : "Time left ") + '<b id="bcd">' + fmtDur(left) + "</b></span>" +
+          "</div>" +
+        "</div>" +
+        '<button class="btn red" data-goboss="1">View boss</button>' +
+      "</div>"
+    );
+  }
+
+  function heatmap() {
+    var weeks = 26;
+    var now = new Date();
+    var start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((weeks - 1) * 7 + now.getDay()));
+    var todayKey = today();
+    var cells = "";
+    var total = 0;
+    var best = 0;
+    var bestDay = "";
+
+    for (var i = 0; i < weeks * 7; i++) {
+      var day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      var key = keyOf(day);
+
+      if (key > todayKey) {
+        cells += '<span class="hm none"></span>';
+        continue;
+      }
+
+      var n = S.log[key] || 0;
+      var lv = n === 0 ? 0 : n <= 2 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
+
+      total += n;
+      if (n > best) {
+        best = n;
+        bestDay = key;
+      }
+
+      cells += '<span class="hm l' + lv + '" title="' + key + ": " + n + (n === 1 ? " completion" : " completions") + '"></span>';
+    }
+
+    return (
+      '<div class="card heat-card">' +
+        '<div class="row" style="justify-content: space-between">' +
+          '<span class="lbl">Activity, last ' + weeks + " weeks</span>" +
+          '<span class="mono" style="color: var(--tx2); font-size: 13px">' +
+            total + (total === 1 ? " completion" : " completions") +
+            (best ? " · best day " + best + " (" + bestDay + ")" : "") +
+          "</span>" +
+        "</div>" +
+        '<div class="heat" role="img" aria-label="Activity heatmap: ' + total + " completions in the last " + weeks + ' weeks">' + cells + "</div>" +
+        '<div class="heat-legend mono">Less ' +
+          '<span class="hm l0"></span><span class="hm l1"></span><span class="hm l2"></span><span class="hm l3"></span><span class="hm l4"></span>' +
+          " More</div>" +
+        '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
+          "Counts completed quests, dailies and rank-up dungeons. History starts from the day this feature was added." +
+        "</p>" +
+      "</div>"
+    );
+  }
+
+  var pages = {
+    dashboard: function () {
+      var n = need(S.level);
+      var pct = Math.round((S.exp / n) * 100);
+      var open = S.quests.filter(function (q) {
+        return !q.done && availableToday(q);
+      });
+      var dyActive = S.dailies.filter(dailyActive);
+      var dyDone = dyActive.filter(function (d) {
+        return d.done;
+      }).length;
+
+      return (
+        bossAlert() +
+        backupBanner() +
+        budgetAlert() +
+        '<div class="card hero">' +
+          "<div>" +
+            '<div class="lbl">Overall level</div>' +
+            '<div class="big">' + S.level + "</div>" +
+          "</div>" +
+          "<div>" +
+            '<div style="font-size: 20px; font-weight: 600">' + esc(S.name) +
+              '<span class="rank">RANK ' + rank() + "</span>" +
+              titleChip() +
+              soldierChip() +
+              rebirthChip() +
+            "</div>" +
+            '<div class="bar"><i style="width: ' + pct + '%"></i></div>' +
+            '<div class="mono" style="color: var(--tx2); font-size: 13px">' +
+              S.exp + " / " + n + " EXP" +
+            "</div>" +
+          "</div>" +
+        "</div>" +
+
+        '<div class="grid" style="margin-bottom: 16px">' +
+          '<div class="stat"><span class="lbl">Dailies today</span><b>' + dyDone + " / " + dyActive.length + "</b></div>" +
+          '<div class="stat"><span class="lbl">Next rank</span><b style="font-size: 20px">' + esc(rankStat()) + "</b></div>" +
+          '<div class="stat' + (S.boss.cur ? " danger" : "") + '"><span class="lbl">Boss</span><b style="font-size: 18px' + (S.boss.cur ? "; color: var(--bad)" : "") + '">' + esc(bossStat()) + "</b></div>" +
+          '<div class="stat"><span class="lbl">Streak</span><b>' + S.streak + "</b></div>" +
+          '<div class="stat"><span class="lbl">Quests done</span><b>' + S.doneQ + "</b></div>" +
+          '<div class="stat"><span class="lbl">Dungeons cleared</span><b>' + S.doneD + "</b></div>" +
+          '<div class="stat"><span class="lbl">Total EXP</span><b>' + S.total + "</b></div>" +
+          '<div class="stat"><span class="lbl">Next soldier</span><b style="font-size: 20px">' + (armyFull() ? "Full" : questProg() + " / " + SOLDIER_QUOTA) + "</b></div>" +
+          (S.rebirths ? '<div class="stat"><span class="lbl">Rebirths</span><b style="color: #FACC15">' + S.rebirths + "</b></div>" : "") +
+        "</div>" +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 6px">Active quests</div>' +
+          (open.length
+            ? open
+                .slice(0, 5)
+                .map(function (q) {
+                  return qRow(q, null);
+                })
+                .join("")
+            : '<div class="empty">All quests cleared. Add another in Quests.</div>') +
+        "</div>" +
+
+        heatmap()
+      );
+    },
+
+    daily: function () {
+      var list = S.dailies;
+      var due = list.filter(dailyActive);
+      var done = due.filter(function (d) {
+        return d.done;
+      }).length;
+      var pct = due.length ? Math.round((done / due.length) * 100) : 0;
+
+      var penalty = S.penalty
+        ? '<p class="mono" style="color: var(--bad); font-size: 12px; margin: 8px 0 0">' +
+            "Last penalty (" + S.penalty.date + "): -" + S.penalty.xp + " EXP for " +
+            S.penalty.n + " missed task" + (S.penalty.n === 1 ? "" : "s") + "." +
+          "</p>"
+        : "";
+
+      var formCard =
+        list.length < DAILY_MAX
+          ? '<div class="card">' +
+              '<form id="dyf" class="row">' +
+                '<select id="dyc">' + catOptions(null) + "</select>" +
+                '<input id="dyt" placeholder="Quest name" required maxlength="80" style="flex: 1; min-width: 160px">' +
+                '<input id="dyo" placeholder="Objective" maxlength="120" style="flex: 1; min-width: 160px">' +
+                '<select id="dym" aria-label="Completion style">' + modeOptions("check") + "</select>" +
+                '<select id="dyr" aria-label="Schedule">' + schedOptions("daily") + "</select>" +
+                '<input type="number" id="dyg" min="0" max="600" step="5" placeholder="Target min (optional)" style="width: 170px">' +
+                dayChecks("dyd", []) +
+                '<button class="btn">Add daily</button>' +
+              "</form>" +
+              '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
+                (DAILY_MAX - list.length) + " of " + DAILY_MAX + " slots left. One task per category." +
+              "</p>" +
+            "</div>"
+          : '<div class="card"><p class="mono" style="color: var(--mu); font-size: 13px; margin: 0">' +
+              "All " + DAILY_MAX + " daily slots are in use. Edit a task to change it." +
+            "</p></div>";
+
+      return (
+        timerCard() +
+        '<div class="card">' +
+          '<div class="row" style="justify-content: space-between">' +
+            '<span class="lbl">Today’s dailies</span>' +
+            '<b class="mono" style="color: var(--cy); font-size: 22px">' + done + " / " + due.length + "</b>" +
+          "</div>" +
+          '<div class="bar"><i style="width: ' + pct + '%"></i></div>' +
+          '<p class="mono" style="color: var(--warn); font-size: 13px; margin: 8px 0 0">' +
+            "[ NON-NEGOTIABLE ] Each daily gives +" + DAILY_XP + " EXP. Every task due today and left undone at midnight costs -" + DAILY_PENALTY + " EXP." +
+          "</p>" +
+          penalty +
+          trainNote() +
+        "</div>" +
+
+        restCard() +
+        formCard +
+
+        '<div class="card">' +
+          (list.length
+            ? list.map(dyRow).join("")
+            : '<div class="empty">No daily tasks yet. Add your own above, or start with the preset list.<br>' +
+                '<button class="btn" id="dyst" style="margin-top: 12px">Load starter set</button>' +
+              "</div>") +
+        "</div>" +
+
+        trainingLog()
+      );
+    },
+
+    quests: function () {
+      if (tagFilter && allTags().indexOf(tagFilter) < 0) tagFilter = null;
+
+      var recurring = questTab === "daily" || questTab === "weekly";
+      var showAll = questTab === "all";
+      var visible = tabQuests().filter(matchTag);
+      var active = visible.filter(function (q) {
+        return !q.done && availableToday(q);
+      });
+      var later = visible.filter(function (q) {
+        return !q.done && !availableToday(q);
+      });
+      var finished = visible.filter(function (q) {
+        return q.done;
+      });
+
+      var tabs =
+        '<div class="tagbar" role="tablist">' +
+          '<button class="tag' + (showAll ? " on" : "") + '" role="tab" data-qtab="all">All (' + S.quests.length + ")</button>" +
+          REPS.map(function (r) {
+            var n = S.quests.filter(function (q) {
+              return repOf(q) === r[0];
+            }).length;
+            return (
+              '<button class="tag' + (questTab === r[0] ? " on" : "") + '" role="tab" data-qtab="' + r[0] + '">' +
+                r[1] + " (" + n + ")" +
+              "</button>"
+            );
+          }).join("") +
+        "</div>";
+
+      var hints = {
+        all: "Every quest in one list: normal, daily and weekly. Reordering is only available inside each type.",
+        once: "Normal quests are one-time tasks. Clear them once and they move to Done quests.",
+        daily: "Daily quests come back every day. Complete them for EXP, and they reset at midnight.",
+        weekly: "Weekly quests only appear on the days you pick, then reset. Pick one day or several."
+      };
+
+      var emptyText = active.length
+        ? ""
+        : finished.length && !later.length
+          ? recurring || showAll ? "All done for today." : "All quests done. Add a new one above."
+          : later.length
+            ? "Nothing scheduled for today."
+            : showAll
+              ? "No quests yet. Add your first above."
+              : "No " + REPS.find(function (r) { return r[0] === questTab; })[1].toLowerCase() + " quests yet. Add your first above.";
+
+      return (
+        tabs +
+        '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 0 0 12px">' + hints[questTab] + "</p>" +
+
+        '<div class="card">' +
+          '<form id="qf" class="row">' +
+            '<input id="qt" placeholder="New quest" required maxlength="80" style="flex: 1; min-width: 180px">' +
+            '<select id="qd">' + diffOptions("easy") + "</select>" +
+            '<select id="qrep">' + repOptions(showAll ? "once" : questTab) + "</select>" +
+            '<label class="chip" id="qduew">Deadline <input type="date" id="qdue" min="' + localDay(0) + '"></label>' +
+            '<button class="btn">Add quest</button>' +
+            dayChecks("qdays", [todayDow()]) +
+            '<textarea id="qdesc" rows="2" maxlength="300" placeholder="Description (optional)" style="flex-basis: 100%"></textarea>' +
+            '<textarea id="qsubs" rows="3" placeholder="Subtasks, one per line (optional)" style="flex-basis: 100%"></textarea>' +
+            tagField([], "qg") +
+            '<div class="attrs">' + attrChecks() + "</div>" +
+          "</form>" +
+        "</div>" +
+
+        tagBar() +
+
+        '<div class="card">' +
+          (active.length
+            ? active
+                .map(function (q, i) {
+                  return qRow(q, showAll ? null : { up: i > 0, down: i < active.length - 1 });
+                })
+                .join("")
+            : '<div class="empty">' + emptyText + "</div>") +
+        "</div>" +
+
+        (later.length
+          ? '<div class="card">' +
+              '<div class="lbl" style="margin-bottom: 6px">Scheduled for later</div>' +
+              later
+                .map(function (q) {
+                  return qRow(q, null);
+                })
+                .join("") +
+            "</div>"
+          : "") +
+
+        doneFold(
+          "q",
+          recurring ? "Done today" : showAll ? "Done" : "Done quests",
+          finished.length,
+          '<div class="card">' +
+            finished
+              .map(function (q) {
+                return qRow(q, null);
+              })
+              .join("") +
+          "</div>"
+        )
+      );
+    },
+
+    dungeons: function () {
+      var active = S.dungeons.filter(function (g) {
+        return !g.done;
+      });
+      var cleared = S.dungeons.filter(function (g) {
+        return g.done;
+      });
+
+      function cards(list) {
+        return list
+          .map(function (g) {
+            return dgCard(g);
+          })
+          .join("");
+      }
+
+      return (
+        '<div class="card">' +
+          '<div class="row" style="justify-content: space-between">' +
+            '<span class="lbl">Hunter rank</span>' +
+            '<span class="rank" style="margin: 0">RANK ' + S.rank + "</span>" +
+          "</div>" +
+          '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 8px 0 0">' + rankNote() + "</p>" +
+        "</div>" +
+
+        (active.length
+          ? cards(active)
+          : '<div class="card"><div class="empty">No dungeon is open right now.</div></div>') +
+
+        doneFold("d", "Cleared dungeons", cleared.length, cards(cleared))
+      );
+    },
+
+    bosses: function () {
+      if (!S.bossOpen) {
+        var have = Math.min(S.level, BOSS_LEVEL);
+
+        return (
+          '<div class="card rb-locked">' +
+            '<div class="rb-q">???</div>' +
+            '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 8px 0 0">' +
+              "Something stirs in the dark. Keep climbing, Player." +
+            "</p>" +
+            '<div class="mono desc" style="margin-top: 14px">Level ' + have + " / " + BOSS_LEVEL + "</div>" +
+            '<span class="gbar"><i style="width: ' + Math.round((have / BOSS_LEVEL) * 100) + '%"></i></span>' +
+          "</div>"
+        );
+      }
+
+      var b = S.boss.cur;
+      var hist = S.boss.hist;
+
+      var lost =
+        hist.filter(function (h) {
+          return h.result === "cleared";
+        }).length + (b && b.state === "defeat" ? 1 : 0);
+
+      return (
+        '<div class="card">' +
+          '<div class="row" style="justify-content: space-between">' +
+            "<div>" +
+              '<b style="font-size: 22px; letter-spacing: 0.06em">BOSS FIGHTS</b>' +
+              '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 6px 0 0">Face your limits. Defeat your enemies. Become stronger.</p>' +
+            "</div>" +
+            '<div class="row">' +
+              '<div class="stat" style="min-width: 130px"><span class="lbl">Bosses defeated</span><b style="color: var(--ok)">' + hist.length + "</b></div>" +
+              '<div class="stat" style="min-width: 130px"><span class="lbl" title="Deadlines missed">Bosses lost</span><b style="color: var(--bad)">' + lost + "</b></div>" +
+            "</div>" +
+          "</div>" +
+        "</div>" +
+
+        (b
+          ? bossCard(b) +
+            '<div class="row" style="margin-bottom: 16px">' +
+              '<button class="btn" disabled>SUMMON A BOSS</button>' +
+              '<span class="mono" style="color: var(--mu); font-size: 13px">A boss is already active. Defeat it to summon another.</span>' +
+            "</div>"
+          : '<div class="card"><div class="empty" style="padding: 28px 0">' +
+              '<b style="font-size: 20px; color: var(--tx)">NO ACTIVE BOSS</b><br>' +
+              "Your next challenge awaits.<br>" +
+              '<button class="btn" id="bsum" style="margin-top: 16px">SUMMON A BOSS</button>' +
+            "</div></div>") +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 6px">Boss history</div>' +
+          (hist.length ? hist.map(historyRow).join("") : '<div class="empty">No encounters yet.</div>') +
+        "</div>"
+      );
+    },
+
+    money: function () {
+      var m = S.money;
+      var cur = today().slice(0, 7);
+      var ym = moneyMonth || cur;
+
+      var phys = walletBalance("phys");
+      var dig = walletBalance("dig");
+      var now = phys + dig;
+
+      var inMonth = m.tx.filter(function (t) {
+        return t.date.slice(0, 7) === ym && (moneyWallet === "all" || t.type === "move" || t.w === moneyWallet);
+      });
+
+      var income = sumTx(inMonth, "in");
+      var spent = sumTx(inMonth, "out");
+      var net = income - spent;
+
+      var groups = {};
+      inMonth.forEach(function (t) {
+        if (t.type !== "out") return;
+
+        var k = t.cat.toLowerCase();
+        if (!groups[k]) groups[k] = { name: t.cat, c: 0 };
+        groups[k].c += t.c;
+      });
+
+      var cats = Object.keys(groups)
+        .map(function (k) {
+          return groups[k];
+        })
+        .sort(function (a, b) {
+          return b.c - a.c;
+        });
+
+      var breakdown = cats.length
+        ? cats
+            .map(function (g) {
+              var pct = spent ? Math.round((g.c / spent) * 100) : 0;
+              return (
+                '<div class="cat">' +
+                  '<span class="n">' + esc(g.name) + "</span>" +
+                  '<div class="bar"><i style="width: ' + pct + '%"></i></div>' +
+                  '<span class="mono amt">' + fmt(g.c) + " · " + pct + "%</span>" +
+                "</div>"
+              );
+            })
+            .join("")
+        : '<div class="empty">No spending logged this month.</div>';
+
+      var rows = inMonth
+        .filter(function (t) {
+          return moneyFilter === "all" || t.type === moneyFilter;
+        })
+        .sort(function (a, b) {
+          return a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id;
+        });
+
+      function count(type) {
+        return inMonth.filter(function (t) {
+          return t.type === type;
+        }).length;
+      }
+
+      function typeChip(key, label, n) {
+        return '<button class="tag' + (moneyFilter === key ? " on" : "") + '" data-mfilter="' + key + '">' + label + " (" + n + ")</button>";
+      }
+
+      function walletChip(key, label) {
+        return '<button class="tag' + (moneyWallet === key ? " on" : "") + '" data-mwallet="' + key + '">' + label + "</button>";
+      }
+
+      function balanceCard(label, c, big) {
+        return (
+          '<div class="stat"><span class="lbl">' + label + "</span>" +
+            '<b style="font-size: 26px; color: ' + (c < 0 ? "var(--bad)" : big ? "var(--cy)" : "var(--tx)") + '">' + fmt(c) + "</b>" +
+          "</div>"
+        );
+      }
+
+      var balanceInputs = WALLETS.map(function (w) {
+        return (
+          '<label class="chip">' + w[1] +
+            ' <input type="number" step="0.01" id="mb_' + w[0] + '" value="' + (walletBalance(w[0]) / 100).toFixed(2) + '" style="width: 130px">' +
+          "</label>"
+        );
+      }).join("");
+
+      return (
+        '<div class="grid" style="margin-bottom: 16px">' +
+          balanceCard("Physical", phys, false) +
+          balanceCard("Digital", dig, false) +
+          balanceCard("Total right now", now, true) +
+        "</div>" +
+
+        '<div class="card">' +
+          '<div class="row">' +
+            '<button class="btn sm" data-mmove="-1" aria-label="Previous month">◀</button>' +
+            '<b style="font-size: 18px; min-width: 150px; text-align: center">' + monthLabel(ym) + "</b>" +
+            '<button class="btn sm" data-mmove="1" aria-label="Next month">▶</button>' +
+            (ym !== cur ? '<button class="btn sm" data-mnow="1">This month</button>' : "") +
+          "</div>" +
+        "</div>" +
+
+        '<div class="tagbar">' +
+          walletChip("all", "All wallets") +
+          walletChip("phys", "Physical") +
+          walletChip("dig", "Digital") +
+        "</div>" +
+
+        '<div class="grid" style="margin-bottom: 16px">' +
+          '<div class="stat"><span class="lbl">Income</span><b style="font-size: 22px; color: var(--ok)">' + fmt(income) + "</b></div>" +
+          '<div class="stat"><span class="lbl">Spent</span><b style="font-size: 22px; color: var(--bad)">' + fmt(spent) + "</b></div>" +
+          '<div class="stat"><span class="lbl">Net this month</span><b style="font-size: 22px">' + (net >= 0 ? "+" : "-") + fmt(Math.abs(net)) + "</b></div>" +
+        "</div>" +
+
+        '<div class="mny-cols">' +
+          "<div>" +
+            '<div class="card">' +
+              '<div class="lbl" style="margin-bottom: 8px">Log a transaction</div>' +
+              '<form id="mf" class="row">' +
+                '<select id="mt">' + typeOptions("out") + "</select>" +
+                '<label class="chip"><span id="mwl">Wallet</span> <select id="mw">' + walletOptions(moneyWallet === "dig" ? "dig" : "phys") + "</select></label>" +
+                '<input type="number" id="ma" min="0.01" step="0.01" required placeholder="Amount" style="width: 130px">' +
+                '<input id="mc" list="ml_out" maxlength="20" placeholder="Category" style="flex: 1; min-width: 130px">' +
+                '<input id="mn" maxlength="80" placeholder="Note (optional)" style="flex-basis: 100%">' +
+                '<input type="date" id="md" value="' + today() + '">' +
+                '<button class="btn">Add</button>' +
+                catLists("ml_") +
+              "</form>" +
+              '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
+                "A transfer moves money between your wallets and isn’t counted as income or spending." +
+              "</p>" +
+            "</div>" +
+          "</div>" +
+          "<div>" +
+            '<div class="card">' +
+              '<div class="lbl" style="margin-bottom: 6px">Set money right now</div>' +
+              '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 0 0 12px">' +
+                "Type what you actually have in each wallet. Logged income, expenses and transfers adjust it from there." +
+              "</p>" +
+              '<form id="mbal" class="row">' +
+                balanceInputs +
+                '<label class="chip">Currency <input id="mcur" maxlength="4" value="' + esc(m.cur) + '" style="width: 70px"></label>' +
+                '<button class="btn">Save</button>' +
+              "</form>" +
+            "</div>" +
+            '<div class="card">' +
+              '<div class="lbl" style="margin-bottom: 6px">Where it went, ' + monthLabel(ym) + "</div>" +
+              breakdown +
+            "</div>" +
+            budgetCard(ym) +
+          "</div>" +
+        "</div>" +
+
+        '<div class="tagbar">' +
+          typeChip("all", "All", inMonth.length) +
+          typeChip("in", "Income", count("in")) +
+          typeChip("out", "Expenses", count("out")) +
+          typeChip("move", "Transfers", count("move")) +
+        "</div>" +
+
+        '<div class="card">' +
+          (rows.length
+            ? rows.map(txRow).join("")
+            : '<div class="empty">' + (inMonth.length ? "Nothing matches this filter." : "No transactions in " + monthLabel(ym) + ".") + "</div>") +
+        "</div>"
+      );
+    },
+
+    attributes: function () {
+      var rows = ATTRS.map(function (a) {
+        var xp = S.aexp[a[0]];
+        var nd = attrNeed(S.attrs[a[0]]);
+        var pct = Math.round((xp / nd) * 100);
+        return (
+          '<div class="attr">' +
+            '<span class="n">' + a[1] + "</span>" +
+            '<div class="bar"><i style="width: ' + pct + '%"></i></div>' +
+            '<span class="mono" style="width: 130px; color: var(--tx2); font-size: 13px; text-align: right">' +
+              xp + " / " + nd + " XP" +
+            "</span>" +
+            '<span class="v">' + S.attrs[a[0]] + "</span>" +
+          "</div>"
+        );
+      }).join("");
+
+      return (
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 6px">Attribute levels</div>' +
+          rows +
+          '<p class="mono" style="color: var(--mu); font-size: 12px">' +
+            "Each level needs 100 × its current level in EXP (Level 3 needs 300). Complete dailies and quests tagged with an attribute to grow it." +
+          "</p>" +
+        "</div>" +
+        radar()
+      );
+    },
+
+    statistics: function () {
+      var days = Math.max(1, Math.ceil((Date.now() - new Date(S.created)) / 864e5));
+
+      var items = [
+        ["Player ID", S.id],
+        ["Created", S.created.slice(0, 10)],
+        ["Days active", days],
+        ["Current streak", S.streak],
+        ["Longest streak", S.longest],
+        ["Total EXP", S.total],
+        ["Quests done", S.doneQ],
+        ["Dungeons cleared", S.doneD],
+        ["Rebirths", S.rebirths],
+        ["Rank", rank()]
+      ];
+
+      return (
+        '<div class="grid" style="margin-bottom: 16px">' +
+          items.map(function (x) {
+            return (
+              '<div class="stat">' +
+                '<span class="lbl">' + x[0] + "</span>" +
+                '<b style="font-size: 20px">' + esc(x[1]) + "</b>" +
+              "</div>"
+            );
+          }).join("") +
+        "</div>" +
+        heatmap() +
+        dailyHeatmap()
+      );
+    },
+
+    arise: function () {
+      var n = S.soldiers.length;
+      var list = S.soldiers.slice().sort(function (a, b) {
+        return b.id - a.id;
+      });
+      var shown = list.slice(0, ariseShown);
+      var fresh = newSoldiers();
+
+      var body;
+      if (ariseView === "main") {
+        body =
+          '<div class="card">' +
+            ELITES.map(eliteCard).join("") +
+            '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 10px 0 0">' +
+              "Every " + ELITE_EVERY + " soldiers, the next elite shadow becomes ready to extract. Each extraction takes up to " + ELITE_TRIES +
+              " attempts, and Bellion is a gift who joins without them. Each main soldier boosts EXP on dailies, quests and training once extracted: +5% on one attribute, Beru +5% on everything, Bellion +10% on everything. Several attribute tags on one quest don’t stack." +
+            "</p>" +
+          "</div>";
+      } else if (!n) {
+        body = '<div class="card"><div class="empty">No soldiers yet. Complete a quest and a shadow will rise from it.</div></div>';
+      } else {
+        body =
+          '<div class="card">' +
+            shown.map(soldierRow).join("") +
+            (list.length > shown.length
+              ? '<button class="btn" data-sdmore="1" style="margin-top: 10px">Show more (' + (list.length - shown.length) + ")</button>"
+              : "") +
+          "</div>";
+      }
+
+      return (
+        '<div class="card">' +
+          '<div class="row" style="justify-content: space-between">' +
+            '<span class="lbl">Shadow Army</span>' +
+            '<span class="mono" style="color: var(--tx2); font-size: 13px">' + n + " / " + SOLDIER_MAX + " soldiers · +" + pctText(soldierPct()) + "% EXP</span>" +
+          "</div>" +
+          '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
+            "Every " + SOLDIER_QUOTA + " quests you complete raise one shadow soldier. Each normal soldier gives +" + pctText(SOLDIER_PCT) +
+            "% EXP on dailies, quests and training. The army holds up to " + SOLDIER_MAX + " soldiers (max +" + pctText(SOLDIER_MAX * SOLDIER_PCT) + "% EXP), so once it's full, new quests stop counting. Restoring a quest takes its progress back, and a soldier too if it had just been raised." +
+            (fresh ? " " + fresh + " waiting to be named." : "") +
+          "</p>" +
+        "</div>" +
+
+        '<div class="card">' +
+          '<div class="row" style="justify-content: space-between">' +
+            '<span class="lbl">Next soldier</span>' +
+            '<b class="mono" style="color: var(--cy)">' + (armyFull() ? "Army full" : questProg() + " / " + SOLDIER_QUOTA + " quests") + "</b>" +
+          "</div>" +
+          '<span class="gbar"><i style="width: ' + (armyFull() ? 100 : Math.round((questProg() / SOLDIER_QUOTA) * 100)) + '%"></i></span>' +
+          '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 8px 0 0">' +
+            (armyFull()
+              ? "Your army can’t grow any further."
+              : questsToNext() + " more quest" + (questsToNext() === 1 ? "" : "s") + " until the next soldier. Daily, weekly and normal quests all count.") +
+          "</p>" +
+        "</div>" +
+
+        '<div class="tagbar">' +
+          '<button class="tag' + (ariseView === "normal" ? " on" : "") + '" data-arise="normal">Normal (' + n + ")</button>" +
+          '<button class="tag' + (ariseView === "main" ? " on" : "") + '" data-arise="main">Main (' + ownedElites() + " / " + ELITES.length + ")</button>" +
+        "</div>" +
+
+        body
+      );
+    },
+
+    titles: function () {
+      var worn = wornTitle();
+
+      var rows = TITLES.map(function (t) {
+        var v = t.val();
+        return { t: t, v: v, got: S.titles[t.id] || "", ratio: Math.min(1, v / t.need) };
+      }).sort(function (a, b) {
+        if (!!a.got !== !!b.got) return a.got ? -1 : 1;
+        if (a.got) return a.got < b.got ? 1 : a.got > b.got ? -1 : 0;
+        return b.ratio - a.ratio;
+      });
+
+      var owned = rows.filter(function (r) {
+        return r.got;
+      }).length;
+
+      return (
+        '<div class="card">' +
+          '<div class="row" style="justify-content: space-between">' +
+            '<span class="lbl">Worn title</span>' +
+            '<span class="mono" style="color: var(--tx2); font-size: 13px">' + owned + " / " + TITLES.length + " unlocked</span>" +
+          "</div>" +
+          (worn
+            ? '<div style="font-size: 22px; font-weight: 600; margin-top: 8px">' + esc(worn.name) + "</div>" +
+              '<p class="mono" style="color: var(--ok); font-size: 13px; margin: 4px 0 10px">' +
+                "+" + worn.pct + "% EXP on " + (worn.attr ? attrName(worn.attr) + " tasks" : "everything") +
+              "</p>" +
+              '<button class="btn sm" data-twear="">Remove title</button>'
+            : '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 8px 0 0">' +
+                "No title worn. Unlock one below, then wear it for an EXP boost." +
+              "</p>") +
+          '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 10px 0 0">' +
+            "You can wear one title at a time and switch whenever you like. The boost applies to EXP from dailies, quests and training (not dungeons or bosses) and rounds to a whole number. Soldiers and main soldiers from the Arise tab stack on top." +
+          "</p>" +
+        "</div>" +
+
+        '<div class="card">' +
+          rows.map(function (r) {
+            return titleRow(r, worn);
+          }).join("") +
+        "</div>"
+      );
+    },
+
+    rebirth: function () {
+      if (!S.rebirthOpen) {
+        var have = Math.min(S.level, REBIRTH_LEVEL);
+
+        return (
+          '<div class="card rb-locked">' +
+            '<div class="rb-q">???</div>' +
+            '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 8px 0 0">' +
+              "Something is sealed here. Keep climbing, Player." +
+            "</p>" +
+            '<div class="mono desc" style="margin-top: 14px">' + have + " / " + REBIRTH_LEVEL + "</div>" +
+            '<span class="gbar"><i style="width: ' + Math.round((have / REBIRTH_LEVEL) * 100) + '%"></i></span>' +
+          "</div>"
+        );
+      }
+
+      var block = rebirthBlock();
+
+      return (
+        '<div class="card rb-open">' +
+          '<div class="lbl rb-tag">[ SYSTEM ]</div>' +
+          '<div class="rb-title">REBIRTH</div>' +
+          '<div class="rb-count mono">Times reborn: <b>' + S.rebirths + "</b></div>" +
+          '<div class="mono" style="color: #FACC15; font-size: 13px; margin-top: 4px">Rebirth bonus: +' + rebirthPct() + "% EXP" +
+            (S.rebirths >= REBIRTH_MAX ? " (max)" : "") + "</div>" +
+          (S.rebirthAt ? '<div class="mono" style="color: var(--mu); font-size: 12px">Last rebirth: ' + S.rebirthAt + "</div>" : "") +
+          '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 14px 0 0">' +
+            (block || "You reached Level " + REBIRTH_LEVEL + ". You may be reborn.") +
+          "</p>" +
+          '<div class="mono" style="margin: 14px 0; font-size: 13px; text-align: left; display: inline-block">' +
+            '<div style="color: var(--bad)">Resets: level, EXP, attributes, rank, dungeons, normal soldiers</div>' +
+            '<div style="color: var(--ok)">Keeps: titles, elite shadows, streak, quests, dailies, money, stats</div>' +
+            '<div style="color: #FACC15">Gain: +' + REBIRTH_PCT + "% EXP on dailies, quests and training per rebirth (up to " + REBIRTH_MAX + " rebirths)</div>" +
+          "</div>" +
+          "<div>" +
+            '<button class="btn gold" id="rbgo"' + (block ? " disabled" : "") + ">Be reborn</button>" +
+          "</div>" +
+        "</div>"
+      );
+    },
+
+    settings: function () {
+      var numStyle = 'style="width: 90px"';
+      var statStyle = 'style="width: 110px"';
+
+      var attrEdit = ATTRS.map(function (a) {
+        return (
+          '<div class="row" style="margin-bottom: 8px">' +
+            '<span style="width: 120px">' + a[1] + "</span>" +
+            '<input type="number" min="1" step="1" id="el_' + a[0] + '" value="' + S.attrs[a[0]] + '" ' + numStyle + ">" +
+            '<input type="number" min="0" max="' + (attrNeed(S.attrs[a[0]]) - 1) + '" step="1" id="ex_' + a[0] + '" value="' + S.aexp[a[0]] + '" ' + numStyle + ">" +
+          "</div>"
+        );
+      }).join("");
+
+      var pen = S.penalty;
+      var penaltyBody = pen
+        ? '<p class="mono" style="color: var(--bad); font-size: 13px; margin-top: 0">' +
+            "Last penalty (" + pen.date + "): -" + pen.xp + " EXP for " + pen.n +
+            " missed task" + (pen.n === 1 ? "" : "s") + "." +
+          "</p>" +
+          '<div class="row">' +
+            (pen.by ? '<button class="btn" id="pnr">Refund last penalty</button>' : "") +
+            '<button class="btn" id="pnc">Clear notice</button>' +
+          "</div>" +
+          (pen.by
+            ? ""
+            : '<p class="mono" style="color: var(--mu); font-size: 12px; margin-bottom: 0">' +
+                "This penalty was recorded before refunds existed, so it can only be cleared." +
+              "</p>")
+        : '<p class="mono" style="color: var(--mu); font-size: 13px; margin: 0">No penalty on record.</p>';
+
+      return (
+        '<div class="card">' +
+          '<label class="lbl">Player name</label>' +
+          '<div class="row" style="margin-top: 8px">' +
+            '<input id="pn" value="' + esc(S.name) + '" maxlength="20">' +
+            '<button class="btn" id="pns">Save name</button>' +
+          "</div>" +
+        "</div>" +
+
+        '<div class="card">' +
+          '<label class="lbl">Avatar letters or emoji</label>' +
+          '<div class="row" style="margin-top: 8px">' +
+            '<input id="pa" value="' + esc(S.av || "") + '" maxlength="2">' +
+            '<button class="btn" id="pas">Save avatar</button>' +
+          "</div>" +
+        "</div>" +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Sound</div>' +
+          '<label class="chip"><input type="checkbox" id="snd"' + (S.sound ? " checked" : "") + "> Sound effects</label>" +
+        "</div>" +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Alerts and backup</div>' +
+          '<div class="row">' +
+            '<label class="chip"><input type="checkbox" id="ntf"' + (S.notify ? " checked" : "") + "> Timer alerts (notify when time is up)</label>" +
+            '<label class="chip"><input type="checkbox" id="bkr"' + (S.backup.on ? " checked" : "") + "> Remind me to back up every " + BACKUP_DAYS + " days</label>" +
+          "</div>" +
+          '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
+            notifyStatus() + " " + backupText() +
+          "</p>" +
+        "</div>" +
+
+        installCard() +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Edit streak</div>' +
+          '<p class="mono" style="color: var(--mu); font-size: 12px; margin-top: 0">' +
+            "A streak above 0 counts as active through yesterday, so your next quest today continues it." +
+          "</p>" +
+          '<form id="sf" class="row">' +
+            '<label class="chip">Current <input type="number" min="0" step="1" id="sk_cur" value="' + S.streak + '" ' + numStyle + "></label>" +
+            '<label class="chip">Longest <input type="number" min="0" step="1" id="sk_best" value="' + S.longest + '" ' + numStyle + "></label>" +
+            '<button class="btn">Save streak</button>' +
+          "</form>" +
+        "</div>" +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Edit EXP</div>' +
+          '<p class="mono" style="color: var(--warn); font-size: 13px; margin-top: 0">' +
+            "[ NOTICE ] Be honest, Player. The System can’t stop you from editing, but the only one you fool is yourself. Use this to fix mistakes, not to cheat. hahaha" +
+          "</p>" +
+          '<form id="ef">' +
+            '<div class="row" style="margin-bottom: 8px">' +
+              '<span style="width: 120px"></span>' +
+              '<span class="lbl" style="width: 90px">Level</span>' +
+              '<span class="lbl" style="width: 90px">EXP</span>' +
+            "</div>" +
+            '<div class="row" style="margin-bottom: 8px">' +
+              '<span style="width: 120px; font-weight: 600">Main level</span>' +
+              '<input type="number" min="1" step="1" id="el_main" value="' + S.level + '" ' + numStyle + ">" +
+              '<input type="number" min="0" step="1" id="ex_main" value="' + S.exp + '" ' + numStyle + ">" +
+              '<span class="mono" style="color: var(--mu); font-size: 12px">EXP must be below ' + need(S.level) + "</span>" +
+            "</div>" +
+            attrEdit +
+            '<button class="btn" style="margin-top: 8px">Save EXP changes</button>' +
+          "</form>" +
+        "</div>" +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Edit stats</div>' +
+          '<p class="mono" style="color: var(--warn); font-size: 13px; margin-top: 0">' +
+            "[ NOTICE ] Same rule as above: fix mistakes, don’t fake progress." +
+          "</p>" +
+          '<form id="stf" class="row">' +
+            '<label class="chip">Total EXP <input type="number" min="0" step="1" id="st_total" value="' + S.total + '" ' + statStyle + "></label>" +
+            '<label class="chip">Quests done <input type="number" min="0" step="1" id="st_q" value="' + S.doneQ + '" ' + statStyle + "></label>" +
+            '<label class="chip">Dungeons cleared <input type="number" min="0" step="1" id="st_d" value="' + S.doneD + '" ' + statStyle + "></label>" +
+            '<label class="chip">Created <input type="date" id="st_c" max="' + today() + '" value="' + S.created.slice(0, 10) + '"></label>' +
+            '<label class="chip">Rank <select id="st_r">' +
+              DORDER.map(function (r) {
+                return '<option value="' + r + '"' + (r === S.rank ? " selected" : "") + ">" + r + "</option>";
+              }).join("") +
+            "</select></label>" +
+            '<button class="btn">Save stats</button>' +
+          "</form>" +
+        "</div>" +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Penalty tools</div>' +
+          penaltyBody +
+        "</div>" +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Backup</div>' +
+          '<div class="row">' +
+            '<button class="btn" id="ex">Export backup</button>' +
+            '<button class="btn" id="im">Import backup</button>' +
+            '<input type="file" id="imf" accept=".json,application/json" hidden>' +
+          "</div>" +
+        "</div>" +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Danger zone</div>' +
+          '<button class="btn red" id="rs">Reset all progress</button>' +
+        "</div>"
+      );
+    }
+  };
+
+  // ---------- rebirth ----------
+  function pageLabel(key, name) {
+    if (key === "rebirth" && !S.rebirthOpen) return "???";
+    if (key === "bosses" && !S.bossOpen) return "???";
+    return name;
+  }
+
+  function updateRebirth() {
+    if (S.rebirthOpen || S.level < REBIRTH_LEVEL) return;
+
+    S.rebirthOpen = true;
+    save();
+    toast("[SYSTEM] Level " + REBIRTH_LEVEL + " reached. A new path has opened: Rebirth.");
+    sfx("clear");
+  }
+
+  function updateBossUnlock() {
+    if (S.bossOpen || S.level < BOSS_LEVEL) return;
+
+    S.bossOpen = true;
+    save();
+    toast("[SYSTEM] Level " + BOSS_LEVEL + " reached. Boss Fights unlocked.");
+    sfx("attr");
+  }
+
+  function rebirthPct() {
+    return Math.min(S.rebirths, REBIRTH_MAX) * REBIRTH_PCT;
+  }
+
+  function rebirthChip() {
+    return S.rebirths ? ' <span class="due" style="color: #FACC15">Reborn ×' + S.rebirths + " · +" + rebirthPct() + "% EXP</span>" : "";
+  }
+
+  function rebirthBlock() {
+    if (S.level < REBIRTH_LEVEL) return "You need Level " + REBIRTH_LEVEL + " to be reborn (you are Level " + S.level + ").";
+    if (S.boss.cur) return "Finish or clear your active boss before you are reborn.";
+    return "";
+  }
+
+  function rebirthNow() {
+    if (rebirthBlock()) return;
+
+    S.rebirths++;
+    S.rebirthAt = today();
+
+    // Reset: levels, EXP, rank, rank-up dungeons and the shadow army.
+    S.level = 1;
+    S.exp = 0;
+    S.rank = "E";
+    S.dungeons = [];
+    S.soldiers = [];
+    S.qCount = 0;
+    S.quests.forEach(function (q) {
+      if (q.done) q.noCount = true;
+      delete q.sid;
+    });
+    ATTRS.forEach(function (a) {
+      S.attrs[a[0]] = 1;
+      S.aexp[a[0]] = 0;
+    });
+
+    // Kept: titles, worn title, elite shadows, soldier peak (elite progress),
+    // lifetime stats, streak, money, quests, dailies and boss history.
+    toast("[REBIRTH] You have been reborn · Rebirth #" + S.rebirths);
+    overlay("REBORN", "REBIRTH", "Rebirth #" + S.rebirths + " · +" + rebirthPct() + "% EXP");
+    sfx("clear");
+    save();
+    render();
+  }
+
+  function confirmRebirth() {
+    var block = rebirthBlock();
+    if (block) {
+      toast("[ERROR] " + block);
+      return;
+    }
+
+    var d = openDialog(
+      '<div class="stack">' +
+        '<div class="lbl" style="color: #FACC15">[ REBIRTH ]</div>' +
+        '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 0">' +
+          "You will return to Level 1. This cannot be undone." +
+        "</p>" +
+        '<p class="mono" style="color: var(--bad); font-size: 13px; margin: 0">' +
+          "Resets: main level and EXP, all attribute levels, rank (back to E), rank-up dungeons, normal shadow soldiers." +
+        "</p>" +
+        '<p class="mono" style="color: var(--ok); font-size: 13px; margin: 0">' +
+          "Keeps: titles, elite shadows, streak, quests, dailies, money, stats and boss history." +
+        "</p>" +
+        '<p class="mono" style="color: #FACC15; font-size: 13px; margin: 0">' +
+          "Gain: +" + REBIRTH_PCT + "% EXP permanently (you will have +" + (Math.min(S.rebirths + 1, REBIRTH_MAX) * REBIRTH_PCT) + "% from rebirths)." +
+        "</p>" +
+        '<div class="row">' +
+          '<button class="btn red" id="rby">Be reborn</button>' +
+          '<button class="btn" id="rbn">Cancel</button>' +
+        "</div>" +
+      "</div>",
+      false
+    );
+
+    $("rbn").onclick = function () {
+      d.close();
+    };
+
+    $("rby").onclick = function () {
+      d.close();
+      rebirthNow();
+    };
+  }
+
+  function currentPage() {
+    var h = (location.hash || "#dashboard").slice(1);
+    return pages[h] ? h : "dashboard";
+  }
+
+  function render() {
+    rollDay();
+    resetRecurring();
+    checkOverdue();
+    evaluateBoss();
+    ensureTrial();
+    updateTrials();
+    updateTitles();
+    updateElites();
+    updateRebirth();
+    updateBossUnlock();
+
+    var h = currentPage();
+
+    $("nav").innerHTML = PAGES.map(function (p) {
+      return (
+        '<a href="#' + p[0] + '" class="' + (p[0] === h ? "on" : "") +
+          (p[0] === "rebirth" ? (S.rebirthOpen ? " gold" : " mystery") : p[0] === "bosses" && !S.bossOpen ? " mystery" : "") + '">' + pageLabel(p[0], p[1]) +
+        (p[0] === "arise" && ariseBadge() ? ' <span class="nb">' + ariseBadge() + "</span>" : "") +
+        "</a>"
+      );
+    }).join("");
+
+    $("title").textContent = pageLabel(h, PAGES.find(function (p) {
+      return p[0] === h;
+    })[1]);
+
+    $("view").innerHTML = pages[h]();
+    $("view").className = "p-" + h;
+
+    $("sName").textContent = S.name;
+    $("sRank").textContent = "Rank " + rank() + (wornTitle() ? " · " + wornTitle().name : "");
+    $("sAv").textContent = S.av || S.name.charAt(0).toUpperCase();
+    $("tLv").textContent = S.level;
+    $("tExp").textContent = S.exp + "/" + need(S.level);
+    $("side").classList.remove("open");
+
+    wire();
+    updateBossCountdown();
+    tickTimer();
+    flashId = null;
+  }
+
+  function valid(d) {
+    return !!(
+      d &&
+      typeof d === "object" &&
+      typeof d.level === "number" &&
+      d.level >= 1 &&
+      typeof d.exp === "number" &&
+      d.attrs &&
+      typeof d.attrs === "object" &&
+      Array.isArray(d.quests) &&
+      d.quests.every(function (q) {
+        if (!q || !DIFF[q.d]) return false;
+        var list = attrList(q);
+        return list.length > 0 && list.every(isAttr);
+      })
+    );
+  }
+
+  function onEach(root, selector, fn) {
+    root.querySelectorAll(selector).forEach(function (el) {
+      el.onclick = function () {
+        fn(el);
+      };
+    });
+  }
+
+  function wire() {
+    var v = $("view");
+
+    onEach(v, "[data-dydone]", function (b) {
+      completeDaily(+b.dataset.dydone);
+    });
+
+    onEach(v, "[data-dyundo]", function (b) {
+      undoDaily(+b.dataset.dyundo);
+    });
+
+    onEach(v, "[data-arise]", function (b) {
+      ariseView = b.dataset.arise === "main" ? "main" : "normal";
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-xtr]", function (b) {
+      openExtract(b.dataset.xtr);
+    });
+
+    onEach(v, "[data-sdname]", function (b) {
+      openSoldier(+b.dataset.sdname);
+    });
+
+    onEach(v, "[data-sdmore]", function () {
+      ariseShown += SOLDIER_PAGE;
+      render();
+    });
+
+    onEach(v, "[data-twear]", function (b) {
+      wearTitle(b.dataset.twear);
+    });
+
+    var restBtn = $("dyrest");
+    if (restBtn) restBtn.onclick = toggleRest;
+
+    var bkNow = $("bkn");
+    if (bkNow) bkNow.onclick = exportBackup;
+
+    var bkLater = $("bkl");
+    if (bkLater) {
+      bkLater.onclick = function () {
+        S.backup.snooze = Date.now() + BACKUP_SNOOZE_DAYS * DAY_MS;
+        save();
+        render();
+      };
+    }
+
+    onEach(v, "[data-dyedit]", function (b) {
+      editDaily(+b.dataset.dyedit);
+    });
+
+    onEach(v, "[data-dydel]", function (b) {
+      S.dailies = S.dailies.filter(function (d) {
+        return d.id !== +b.dataset.dydel;
+      });
+      save();
+      render();
+    });
+
+    onEach(v, "[data-done]", function (b) {
+      complete(+b.dataset.done);
+    });
+
+    onEach(v, "[data-undo]", function (b) {
+      undo(+b.dataset.undo);
+    });
+
+    onEach(v, "[data-del]", function (b) {
+      S.quests = S.quests.filter(function (q) {
+        return q.id !== +b.dataset.del;
+      });
+      save();
+      render();
+    });
+
+    onEach(v, "[data-qedit]", function (b) {
+      editQuest(+b.dataset.qedit);
+    });
+
+    onEach(v, "[data-qup]", function (b) {
+      moveQuest(+b.dataset.qup, -1);
+    });
+
+    onEach(v, "[data-qdown]", function (b) {
+      moveQuest(+b.dataset.qdown, 1);
+    });
+
+    onEach(v, "[data-filter]", function (b) {
+      tagFilter = b.dataset.filter || null;
+      sfx("tick");
+      if (currentPage() === "quests") render();
+      else location.hash = "#quests";
+    });
+
+    onEach(v, "[data-tstart]", function (b) {
+      openTimer(b.dataset.tstart);
+    });
+
+    onEach(v, "[data-tlog]", function (b) {
+      openLog(b.dataset.tlog);
+    });
+
+    onEach(v, "[data-tpause]", pauseTimer);
+    onEach(v, "[data-tresume]", resumeTimer);
+    onEach(v, "[data-tstop]", stopTimer);
+    onEach(v, "[data-tcancel]", discardTimer);
+
+    onEach(v, "[data-sundo]", function (b) {
+      undoSession(+b.dataset.sundo);
+    });
+
+    onEach(v, "[data-goboss]", function () {
+      sfx("tick");
+      location.hash = "#bosses";
+    });
+
+    onEach(v, "[data-qtab]", function (b) {
+      questTab = b.dataset.qtab;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-dclear]", function (b) {
+      clearDungeon(+b.dataset.dclear);
+    });
+
+    onEach(v, "[data-dundo]", function (b) {
+      undoDungeon(+b.dataset.dundo);
+    });
+
+    v.querySelectorAll("[data-sub]").forEach(function (c) {
+      c.onchange = function () {
+        var p = c.dataset.sub.split(":");
+        var q = findQuest(+p[0]);
+        if (!q || !q.subs[+p[1]]) return;
+        q.subs[+p[1]].done = c.checked;
+        if (isRecurring(q)) q.subDay = today();
+        sfx("step");
+        save();
+        render();
+      };
+    });
+
+    v.querySelectorAll("details[data-fold]").forEach(function (el) {
+      el.ontoggle = function () {
+        foldOpen[el.dataset.fold] = el.open;
+      };
+    });
+
+    onEach(v, "[data-mmove]", function (b) {
+      moneyMonth = shiftMonth(moneyMonth || today().slice(0, 7), +b.dataset.mmove);
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-mnow]", function () {
+      moneyMonth = null;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-mfilter]", function (b) {
+      moneyFilter = b.dataset.mfilter;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-medit]", function (b) {
+      editMoney(+b.dataset.medit);
+    });
+
+    onEach(v, "[data-mdel]", function (b) {
+      confirmDeleteMoney(+b.dataset.mdel);
+    });
+
+    onEach(v, "[data-mwallet]", function (b) {
+      moneyWallet = b.dataset.mwallet;
+      sfx("tick");
+      render();
+    });
+
+    wireMoneyType("mt", "mc", "ml_", "mwl");
+
+    var moneyForm = $("mf");
+    if (moneyForm) {
+      moneyForm.onsubmit = function (e) {
+        e.preventDefault();
+
+        var tx = readMoney("m");
+        if (!tx) return;
+
+        S.money.tx.push({ id: S.money.next++, type: tx.type, w: tx.w, c: tx.c, cat: tx.cat, note: tx.note, date: tx.date });
+
+        var ymNew = tx.date.slice(0, 7);
+        moneyMonth = ymNew === today().slice(0, 7) ? null : ymNew;
+
+        sfx("tick");
+        save();
+        toast("[SYSTEM] " + typeName(tx.type) + " logged · " + fmt(tx.c));
+        budgetWarn(tx);
+        render();
+      };
+    }
+
+    var budgetForm = $("bf");
+    if (budgetForm) {
+      budgetForm.onsubmit = function (e) {
+        e.preventDefault();
+
+        var name = $("bc").value.trim().slice(0, 20);
+        var key = name ? name.toLowerCase() : "*";
+        var c = Math.round(parseFloat($("ba").value) * 100);
+
+        if (!(c > 0) || c > 1e11) {
+          toast("[ERROR] Enter a limit greater than 0");
+          return;
+        }
+
+        var cur = S.money.budgets[key];
+        S.money.budgets[key] = {
+          name: key === "*" ? "All spending" : cur ? cur.name : name,
+          c: c,
+          since: cur && cur.c === c ? cur.since : today().slice(0, 7)
+        };
+
+        sfx("tick");
+        save();
+        toast("[SYSTEM] Budget set · " + S.money.budgets[key].name + " · " + fmt(c) + " / month");
+        render();
+      };
+    }
+
+    onEach(v, "[data-bdel]", function (b) {
+      delete S.money.budgets[b.dataset.bdel];
+      sfx("undo");
+      save();
+      render();
+    });
+
+    var balForm = $("mbal");
+    if (balForm) {
+      balForm.onsubmit = function (e) {
+        e.preventDefault();
+
+        var next = {};
+
+        for (var i = 0; i < WALLETS.length; i++) {
+          var key = WALLETS[i][0];
+          var raw = $("mb_" + key).value.trim();
+          if (raw === "") continue;
+
+          var c = Math.round(parseFloat(raw) * 100);
+          if (!isFinite(c) || Math.abs(c) > 1e11) {
+            toast("[ERROR] " + WALLETS[i][1] + ": enter a valid amount");
+            return;
+          }
+
+          next[key] = c;
+        }
+
+        Object.keys(next).forEach(function (key) {
+          S.money.open[key] = next[key] - walletFlow(key);
+        });
+
+        var sym = $("mcur").value.trim().slice(0, 4);
+        if (sym) S.money.cur = sym;
+
+        save();
+        toast("[SYSTEM] Money updated");
+        render();
+      };
+    }
+
+    var rebirthBtn = $("rbgo");
+    if (rebirthBtn) rebirthBtn.onclick = confirmRebirth;
+
+    var summon = $("bsum");
+    if (summon) {
+      summon.onclick = openSummon;
+    }
+
+    var starter = $("dyst");
+    if (starter) {
+      starter.onclick = loadStarter;
+    }
+
+    var dyForm = $("dyf");
+    if (dyForm) {
+      var dyCat = $("dyc");
+      var dyGoal = $("dyg");
+      var dyMode = $("dym");
+      var syncGoal = function () {
+        var wealth = dyCat.value === "wlt";
+        if (wealth) dyMode.value = "check";
+        dyMode.disabled = wealth;
+
+        var timer = dyMode.value === "timer";
+        dyGoal.disabled = !timer;
+        dyGoal.style.display = timer ? "" : "none";
+        if (!timer) dyGoal.value = "";
+      };
+      dyCat.onchange = syncGoal;
+      dyMode.onchange = syncGoal;
+      syncGoal();
+      wireRep("dyr", "dyd", null);
+
+      dyForm.onsubmit = function (e) {
+        e.preventDefault();
+
+        var cat = $("dyc").value;
+        var title = $("dyt").value.trim();
+
+        if (S.dailies.length >= DAILY_MAX) {
+          toast("[ERROR] All " + DAILY_MAX + " daily slots are in use");
+          return;
+        }
+
+        if (
+          S.dailies.some(function (d) {
+            return d.c === cat;
+          })
+        ) {
+          toast("[ERROR] " + attrName(cat) + " already has a daily task");
+          return;
+        }
+
+        if (!title) {
+          toast("[ERROR] Daily needs a name");
+          return;
+        }
+
+        var timerMode = cat !== "wlt" && $("dym").value === "timer";
+        var goal = timerMode ? Math.max(0, Math.min(600, parseInt($("dyg").value, 10) || 0)) : 0;
+        var nd = { id: S.nextDy++, c: cat, t: title, o: $("dyo").value.trim(), mode: timerMode ? "timer" : "check", done: false };
+        if (goal) nd.goal = goal;
+
+        nd.rep = "daily";
+        if ($("dyr").value === "weekly") {
+          var picked = chosenDays($("dyd"));
+          if (!picked.length) {
+            toast("[ERROR] Pick at least one day");
+            return;
+          }
+          if (picked.length < 7) {
+            nd.rep = "weekly";
+            nd.days = picked;
+          }
+        }
+
+        S.dailies.push(nd);
+        sfx("tick");
+        save();
+        render();
+      };
+    }
+
+    var form = $("qf");
+    if (form) {
+      wireTags(form);
+      wireRep("qrep", "qdays", "qduew");
+
+      form.onsubmit = function (e) {
+        e.preventDefault();
+
+        var chosen = chosenAttrs(form);
+        if (!chosen.length) {
+          toast("[ERROR] Choose at least one attribute");
+          return;
+        }
+
+        var title = $("qt").value.trim();
+        if (!title) {
+          toast("[ERROR] Quest needs a name");
+          return;
+        }
+
+        var kind = $("qrep").value;
+        var days = kind === "weekly" ? chosenDays($("qdays")) : [];
+        if (kind === "weekly" && !days.length) {
+          toast("[ERROR] Pick at least one day of the week");
+          return;
+        }
+
+        var nq = {
+          id: S.next++,
+          t: title,
+          desc: $("qdesc").value.trim(),
+          d: $("qd").value,
+          a: chosen,
+          tags: parseTags($("qg").value),
+          rep: kind,
+          due: kind === "once" ? $("qdue").value : "",
+          subs: parseSteps($("qsubs").value, []),
+          done: false
+        };
+        if (kind === "weekly") nq.days = days;
+
+        S.quests.push(nq);
+        if (questTab !== "all") questTab = kind;
+        sfx("tick");
+        save();
+        render();
+      };
+    }
+
+    var saveName = $("pns");
+    if (saveName) {
+      saveName.onclick = function () {
+        S.name = $("pn").value.trim() || "Player";
+        save();
+        toast("[SYSTEM] Name updated");
+        render();
+      };
+    }
+
+    var saveAvatar = $("pas");
+    if (saveAvatar) {
+      saveAvatar.onclick = function () {
+        S.av = $("pa").value.trim();
+        save();
+        render();
+      };
+    }
+
+    var ntfBox = $("ntf");
+    if (ntfBox) {
+      ntfBox.onchange = function () {
+        S.notify = ntfBox.checked;
+        save();
+        askNotify(function () {
+          if (currentPage() === "settings") render();
+        });
+        render();
+      };
+    }
+
+    var bkrBox = $("bkr");
+    if (bkrBox) {
+      bkrBox.onchange = function () {
+        S.backup.on = bkrBox.checked;
+        save();
+      };
+    }
+
+    var pwaBtn = $("pwa");
+    if (pwaBtn) {
+      pwaBtn.onclick = function () {
+        if (!installEvt) return;
+        installEvt.prompt();
+        installEvt.userChoice.then(function () {
+          installEvt = null;
+          render();
+        });
+      };
+    }
+
+    var soundBox = $("snd");
+    if (soundBox) {
+      soundBox.onchange = function () {
+        S.sound = soundBox.checked;
+        save();
+        sfx("tick");
+      };
+    }
+
+    var streakForm = $("sf");
+    if (streakForm) {
+      streakForm.onsubmit = function (e) {
+        e.preventDefault();
+
+        var cur = parseInt($("sk_cur").value, 10);
+        var best = parseInt($("sk_best").value, 10);
+
+        if (!(cur >= 0) || !(best >= 0)) {
+          toast("[ERROR] Streak values must be 0 or more");
+          return;
+        }
+
+        if (best < cur) {
+          toast("[ERROR] Longest streak can’t be lower than your current streak");
+          return;
+        }
+
+        S.streak = cur;
+        S.longest = best;
+
+        if (cur === 0) S.lastDay = null;
+        else if (S.lastDay !== today()) S.lastDay = yesterday();
+
+        save();
+        toast("[SYSTEM] Streak updated");
+        render();
+      };
+    }
+
+    var editForm = $("ef");
+    if (editForm) {
+      editForm.onsubmit = function (e) {
+        e.preventDefault();
+
+        var lv = parseInt($("el_main").value, 10);
+        var xp = parseInt($("ex_main").value, 10);
+
+        if (!(lv >= 1) || !(xp >= 0) || xp >= need(lv)) {
+          toast("[ERROR] Main EXP must be 0 to " + (need(lv >= 1 ? lv : 1) - 1));
+          return;
+        }
+
+        var next = {};
+        var nextExp = {};
+
+        for (var i = 0; i < ATTRS.length; i++) {
+          var key = ATTRS[i][0];
+          var al = parseInt($("el_" + key).value, 10);
+          var ax = parseInt($("ex_" + key).value, 10);
+
+          if (!(al >= 1) || !(ax >= 0) || ax >= attrNeed(al)) {
+            toast("[ERROR] " + ATTRS[i][1] + ": level 1+, EXP 0 to " + (attrNeed(al >= 1 ? al : 1) - 1));
+            return;
+          }
+
+          next[key] = al;
+          nextExp[key] = ax;
+        }
+
+        S.level = lv;
+        S.exp = xp;
+        // Manual edits can re-lock Rebirth, but only before the first rebirth.
+        if (!S.rebirths) S.rebirthOpen = lv >= REBIRTH_LEVEL;
+        if (!S.boss.cur && !S.boss.hist.length) S.bossOpen = lv >= BOSS_LEVEL;
+        ATTRS.forEach(function (a) {
+          S.attrs[a[0]] = next[a[0]];
+          S.aexp[a[0]] = nextExp[a[0]];
+        });
+
+        save();
+        toast("[SYSTEM] EXP updated");
+        render();
+      };
+    }
+
+    var statsForm = $("stf");
+    if (statsForm) {
+      statsForm.onsubmit = function (e) {
+        e.preventDefault();
+
+        var total = parseInt($("st_total").value, 10);
+        var qs = parseInt($("st_q").value, 10);
+        var ds = parseInt($("st_d").value, 10);
+        var created = $("st_c").value;
+
+        if (!(total >= 0) || !(qs >= 0) || !(ds >= 0)) {
+          toast("[ERROR] Stats must be whole numbers, 0 or more");
+          return;
+        }
+
+        if (!created || created > today()) {
+          toast("[ERROR] Created date can’t be empty or in the future");
+          return;
+        }
+
+        S.total = total;
+        S.doneQ = qs;
+        S.doneD = ds;
+        if (DORDER.indexOf($("st_r").value) >= 0) S.rank = $("st_r").value;
+        S.created = created + "T00:00:00.000Z";
+
+        save();
+        toast("[SYSTEM] Stats updated");
+        render();
+      };
+    }
+
+    var refund = $("pnr");
+    if (refund) {
+      refund.onclick = refundPenalty;
+    }
+
+    var clearPen = $("pnc");
+    if (clearPen) {
+      clearPen.onclick = function () {
+        S.penalty = null;
+        save();
+        toast("[SYSTEM] Penalty notice cleared");
+        render();
+      };
+    }
+
+    var exportBtn = $("ex");
+    if (exportBtn) {
+      exportBtn.onclick = exportBackup;
+    }
+
+    var importBtn = $("im");
+    var fileInput = $("imf");
+    if (importBtn && fileInput) {
+      importBtn.onclick = function () {
+        fileInput.click();
+      };
+
+      fileInput.onchange = function () {
+        var file = fileInput.files[0];
+        if (!file) return;
+
+        var reader = new FileReader();
+        reader.onload = function () {
+          var data = null;
+          try {
+            data = JSON.parse(reader.result);
+          } catch (e) {}
+
+          if (!valid(data)) {
+            toast("[ERROR] Invalid backup file");
+            fileInput.value = "";
+            return;
+          }
+
+          data = normalize(data);
+
+          var d = openDialog(
+            '<p class="mono">[ WARNING ] This replaces your current progress with the backup (Level ' +
+              data.level + ").</p>" +
+            '<div class="row">' +
+              '<button class="btn red" id="iy">Replace</button>' +
+              '<button class="btn" id="in">Cancel</button>' +
+            "</div>",
+            false
+          );
+
+          $("in").onclick = function () {
+            fileInput.value = "";
+            d.close();
+          };
+
+          $("iy").onclick = function () {
+            S = data;
+            save();
+            d.close();
+            toast("[SYSTEM] Backup imported");
+            render();
+          };
+        };
+        reader.readAsText(file);
+      };
+    }
+
+    var reset = $("rs");
+    if (reset) {
+      reset.onclick = function () {
+        var d = openDialog(
+          '<p class="mono">[ WARNING ] All progress will be erased.</p>' +
+          '<div class="row">' +
+            '<button class="btn red" id="y">Erase</button>' +
+            '<button class="btn" id="n">Cancel</button>' +
+          "</div>",
+          false
+        );
+
+        $("n").onclick = function () {
+          d.close();
+        };
+
+        $("y").onclick = function () {
+          S = fresh();
+          save();
+          d.close();
+          render();
+        };
+      };
+    }
+  }
+
+  function boot() {
+    var seen = false;
+    try {
+      seen = sessionStorage.getItem("soloBoot") === "1";
+    } catch (e) {}
+
+    var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (seen || calm) return;
+
+    try {
+      sessionStorage.setItem("soloBoot", "1");
+    } catch (e) {}
+
+    var open = S.quests.filter(function (q) {
+      return !q.done && availableToday(q);
+    }).length;
+
+    var pending = S.dailies.filter(function (d) {
+      return !d.done && availableToday(d);
+    }).length;
+
+    var full = [
+      "[ SYSTEM ] Player detected: " + S.name,
+      "[ SYSTEM ] Level " + S.level + " · Rank " + rank(),
+      "[ SYSTEM ] " + pending + " daily task" + (pending === 1 ? "" : "s") + " pending.",
+      "[ SYSTEM ] " + open + " active quest" + (open === 1 ? "" : "s") + " awaiting."
+    ].join("\n");
+
+    var el = document.createElement("div");
+    el.id = "boot";
+    el.innerHTML =
+      '<div class="boot-text mono"><div id="bt"></div>' +
+      '<div class="lbl" style="margin-top: 16px">Click to skip</div></div>';
+    document.body.appendChild(el);
+
+    var out = $("bt");
+    var i = 0;
+    var timer = setInterval(function () {
+      i++;
+      out.textContent = full.slice(0, i);
+      if (i >= full.length) {
+        clearInterval(timer);
+        setTimeout(function () {
+          el.remove();
+        }, 700);
+      }
+    }, 28);
+
+    el.onclick = function () {
+      clearInterval(timer);
+      el.remove();
+    };
+  }
+
+  $("menu").onclick = function () {
+    $("side").classList.toggle("open");
+  };
+
+  $("nav").addEventListener("click", function () {
+    sfx("tick");
+  });
+
+  $("lv").onclick = function () {
+    $("lv").classList.remove("on");
+    render();
+  };
+
+  window.addEventListener("hashchange", function () {
+    render();
+    var view = $("view");
+    view.classList.remove("view-in");
+    void view.offsetWidth;
+    view.classList.add("view-in");
+  });
+
+  function checkDay() {
+    tickTimer();
+    if (S.day !== today()) render();
+    else if (S.boss.cur && evaluateBoss()) render();
+  }
+
+  setInterval(checkDay, 30000);
+
+  setInterval(function () {
+    if (S.boss.cur && evaluateBoss()) render();
+    else updateBossCountdown();
+    tickTimer();
+  }, 1000);
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) checkDay();
+  });
+
+  window.addEventListener("focus", checkDay);
+  window.addEventListener("focus", clearTitleAlert);
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) clearTitleAlert();
+  });
+
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    installEvt = e;
+    if (currentPage() === "settings") render();
+  });
+
+  window.addEventListener("appinstalled", function () {
+    installEvt = null;
+    if (currentPage() === "settings") render();
+  });
+
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+
+  initTimerChip();
+  render();
+  boot();
+})();
