@@ -1729,6 +1729,7 @@
     s.rebirthOpen = s.rebirthOpen === true || s.level >= REBIRTH_LEVEL;
     // Boss Fights stay unlocked once earned, and for saves that already have a boss.
     s.bossOpen = s.bossOpen === true || s.level >= BOSS_LEVEL || !!s.boss.cur || s.boss.hist.length > 0;
+    s.updatedAt = typeof s.updatedAt === "number" && s.updatedAt > 0 ? s.updatedAt : 0;
     s.rebirths = typeof s.rebirths === "number" && s.rebirths > 0 ? Math.floor(s.rebirths) : 0;
     s.rebirthAt = /^\d{4}-\d{2}-\d{2}$/.test(s.rebirthAt || "") ? s.rebirthAt : "";
 
@@ -1914,10 +1915,16 @@
     return normalize(s);
   }
 
-  function save() {
+  function persistRaw() {
     try {
       localStorage.setItem(KEY, JSON.stringify(S));
     } catch (e) {}
+  }
+
+  function save() {
+    S.updatedAt = Date.now();
+    persistRaw();
+    if (syncOn) syncSoon();
   }
 
   function need(level) {
@@ -5150,6 +5157,8 @@
           penaltyBody +
         "</div>" +
 
+        syncCardHtml() +
+
         '<div class="card">' +
           '<div class="lbl" style="margin-bottom: 8px">Backup</div>' +
           '<div class="row">' +
@@ -5166,6 +5175,535 @@
       );
     }
   };
+
+  // ---------- google drive sync ----------
+  var SYNC_KEY = "soloSystem.sync";
+  var SYNC_BACKUP_KEY = "soloSystem.syncBackup";
+  var SYNC_FILE = "the-system-save.json";
+  var SYNC_PREV = "the-system-save.prev.json"; // safety copy of the Drive save
+  var DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+  var syncState = "off"; // off | ok | busy | need | err
+  var syncBusy = false;
+  var syncQueued = false;
+  var syncTimer = null;
+  var gisPromise = null;
+
+  function syncCfg() {
+    try {
+      var c = JSON.parse(localStorage.getItem(SYNC_KEY));
+      if (c && typeof c === "object") return c;
+    } catch (e) {}
+    return {};
+  }
+
+  function syncSet(patch) {
+    var c = syncCfg();
+    Object.keys(patch).forEach(function (k) {
+      c[k] = patch[k];
+    });
+    try {
+      localStorage.setItem(SYNC_KEY, JSON.stringify(c));
+    } catch (e) {}
+    return c;
+  }
+
+  var syncOn = syncCfg().enabled === true;
+
+  function syncText() {
+    return { ok: "Synced", busy: "Syncing…", need: "Tap to sync", err: "Sync error" }[syncState] || "";
+  }
+
+  function paintSync() {
+    var el = $("syncChip");
+
+    if (!syncOn) {
+      if (el) el.remove();
+      return;
+    }
+
+    if (!el) {
+      el = document.createElement("span");
+      el.id = "syncChip";
+      el.className = "chip mono";
+      el.style.cursor = "pointer";
+      el.onclick = function () {
+        syncRun(true, true);
+      };
+      var top = document.querySelector(".top");
+      if (top) top.appendChild(el);
+    }
+
+    el.textContent = "☁ " + syncText();
+    el.title = "Google Drive sync";
+
+    var g = $("gstat");
+    if (g) g.textContent = syncText();
+
+    var l = $("glast");
+    if (l) l.textContent = syncCfg().last ? new Date(syncCfg().last).toLocaleString() : "never";
+  }
+
+  function setSync(state) {
+    syncState = syncOn ? state : "off";
+    paintSync();
+  }
+
+  function loadGis() {
+    if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+    if (gisPromise) return gisPromise;
+
+    gisPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.onload = resolve;
+      s.onerror = function () {
+        gisPromise = null;
+        reject(new Error("offline"));
+      };
+      document.head.appendChild(s);
+    });
+
+    return gisPromise;
+  }
+
+  // A token lasts about an hour. Google only opens its sign-in popup from a tap,
+  // so background syncs reuse the saved token and ask for a tap once it expires.
+  function getToken(interactive) {
+    var c = syncCfg();
+    if (c.token && c.tokenExp > Date.now()) return Promise.resolve(c.token);
+    if (!interactive || !c.cid) return Promise.reject(new Error("need"));
+
+    return loadGis().then(function () {
+      return new Promise(function (resolve, reject) {
+        var client = google.accounts.oauth2.initTokenClient({
+          client_id: c.cid,
+          scope: DRIVE_SCOPE,
+          callback: function (r) {
+            if (r.error || !r.access_token) {
+              reject(new Error(r.error || "denied"));
+              return;
+            }
+            syncSet({ token: r.access_token, tokenExp: Date.now() + (Number(r.expires_in || 3600) - 60) * 1000 });
+            resolve(r.access_token);
+          },
+          error_callback: function (e) {
+            reject(new Error((e && e.type) || "popup"));
+          }
+        });
+        client.requestAccessToken({ prompt: "" });
+      });
+    });
+  }
+
+  function gfetch(url, opts, interactive) {
+    return getToken(interactive)
+      .then(function (t) {
+        opts = opts || {};
+        opts.headers = Object.assign({}, opts.headers, { Authorization: "Bearer " + t });
+        return fetch(url, opts);
+      })
+      .then(function (r) {
+        if (r.status === 401) {
+          syncSet({ token: "", tokenExp: 0 });
+          throw new Error("need");
+        }
+        if (!r.ok) throw new Error("http " + r.status);
+        return r;
+      });
+  }
+
+  function driveFind(interactive, name) {
+    var url =
+      "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id)&q=" +
+      encodeURIComponent("name='" + (name || SYNC_FILE) + "' and trashed=false");
+
+    return gfetch(url, {}, interactive)
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (j) {
+        return j.files && j.files.length ? j.files[0].id : "";
+      });
+  }
+
+  function driveRead(id, interactive) {
+    return gfetch("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media", {}, interactive).then(function (r) {
+      return r.json();
+    });
+  }
+
+  function driveWrite(id, obj, interactive, name) {
+    var body = JSON.stringify(obj);
+
+    if (id) {
+      return gfetch(
+        "https://www.googleapis.com/upload/drive/v3/files/" + id + "?uploadType=media",
+        { method: "PATCH", headers: { "Content-Type": "application/json" }, body: body },
+        interactive
+      ).then(function () {
+        return id;
+      });
+    }
+
+    var b = "solosystemboundary";
+    var multi =
+      "--" + b + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
+      JSON.stringify({ name: name || SYNC_FILE, parents: ["appDataFolder"] }) +
+      "\r\n--" + b + "\r\nContent-Type: application/json\r\n\r\n" + body + "\r\n--" + b + "--";
+
+    return gfetch(
+      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
+      { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + b }, body: multi },
+      interactive
+    )
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (j) {
+        return j.id;
+      });
+  }
+
+  // Before replacing the Drive save, keep a copy of it when it is from an earlier day,
+  // when progress would go backwards, or when you chose to override it in a conflict.
+  function pushLocal(id, interactive, prev, force) {
+    if (!S.updatedAt) {
+      S.updatedAt = Date.now();
+      persistRaw();
+    }
+
+    var snap = JSON.parse(JSON.stringify(S));
+    var pre = Promise.resolve();
+
+    if (
+      id &&
+      prev &&
+      valid(prev) &&
+      (force || new Date(prev.updatedAt).toDateString() !== new Date().toDateString() || S.level < prev.level)
+    ) {
+      pre = driveFind(interactive, SYNC_PREV).then(function (pid) {
+        return driveWrite(pid, prev, interactive, SYNC_PREV);
+      });
+    }
+
+    return pre
+      .then(function () {
+        return driveWrite(id, snap, interactive);
+      })
+      .then(function (nid) {
+        syncSet({ base: snap.updatedAt, fileId: nid || id });
+      });
+  }
+
+  function pullRemote(remote) {
+    try {
+      localStorage.setItem(SYNC_BACKUP_KEY, JSON.stringify(S));
+    } catch (e) {}
+
+    S = remote;
+    persistRaw();
+    syncSet({ base: remote.updatedAt });
+    toast("[SYSTEM] Loaded your latest progress from Google Drive");
+    render();
+  }
+
+  function pristine() {
+    return S.level === 1 && S.exp === 0 && S.total === 0 && S.doneQ === 0 && !S.rebirths;
+  }
+
+  function askConflict(id, remote, interactive) {
+    return new Promise(function (resolve) {
+      var d = openDialog(
+        '<p class="mono">[ SYNC ] This device and Google Drive both changed since the last sync. Which one do you keep?</p>' +
+        '<p class="mono" style="font-size: 13px; color: var(--tx2)">' +
+          "This device: Level " + S.level + " · " + new Date(S.updatedAt).toLocaleString() + "<br>" +
+          "Google Drive: Level " + remote.level + " · " + new Date(remote.updatedAt).toLocaleString() +
+        "</p>" +
+        '<div class="row">' +
+          '<button class="btn" id="cdev">Keep this device</button>' +
+          '<button class="btn" id="cdrv">Keep Google Drive</button>' +
+          '<button class="btn" id="clat">Decide later</button>' +
+        "</div>",
+        false
+      );
+
+      $("cdev").onclick = function () {
+        d.close();
+        resolve(pushLocal(id, interactive, remote, true));
+      };
+      $("cdrv").onclick = function () {
+        d.close();
+        pullRemote(remote);
+        resolve();
+      };
+      $("clat").onclick = function () {
+        d.close();
+        resolve("later");
+      };
+    });
+  }
+
+  function reconcile(id, remote, interactive) {
+    if (!valid(remote)) throw new Error("bad");
+
+    remote = normalize(remote);
+
+    var base = syncCfg().base || 0;
+    var r = remote.updatedAt;
+    var l = S.updatedAt || 0;
+
+    if (r === l) {
+      syncSet({ base: l, fileId: id });
+      return Promise.resolve();
+    }
+
+    var remoteChanged = r > base;
+    var localChanged = l > base && !(base === 0 && pristine());
+
+    if (remoteChanged && localChanged) return askConflict(id, remote, interactive);
+    if (remoteChanged) {
+      pullRemote(remote);
+      return Promise.resolve();
+    }
+    if (localChanged) return pushLocal(id, interactive, remote);
+    return Promise.resolve();
+  }
+
+  function syncRun(interactive, manual) {
+    if (!syncOn) return Promise.resolve();
+
+    if (syncBusy) {
+      syncQueued = true;
+      return Promise.resolve();
+    }
+
+    syncBusy = true;
+    setSync("busy");
+
+    return driveFind(interactive)
+      .then(function (id) {
+        if (!id) return pushLocal("", interactive);
+        return driveRead(id, interactive).then(function (remote) {
+          return reconcile(id, remote, interactive);
+        });
+      })
+      .then(function (res) {
+        if (res === "later") {
+          setSync("need");
+          return;
+        }
+        syncSet({ last: Date.now() });
+        setSync("ok");
+        if (manual) toast("[SYSTEM] Synced with Google Drive");
+      })
+      .catch(function (e) {
+        var msg = e && e.message;
+        setSync(msg === "need" ? "need" : "err");
+        if (manual) {
+          toast(
+            msg === "need" || msg === "popup_closed" || msg === "popup_failed_to_open" || msg === "access_denied"
+              ? "[ERROR] Google sign-in was cancelled or blocked"
+              : msg === "offline"
+                ? "[ERROR] No connection to Google"
+                : "[ERROR] Sync failed (" + msg + ")"
+          );
+        }
+      })
+      .then(function () {
+        syncBusy = false;
+        if (syncQueued) {
+          syncQueued = false;
+          syncSoon();
+        }
+      });
+  }
+
+  function syncSoon() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () {
+      syncRun(false, false);
+    }, 4000);
+  }
+
+  function syncCardHtml() {
+    var c = syncCfg();
+    var hasBackup = false;
+    try {
+      hasBackup = !!localStorage.getItem(SYNC_BACKUP_KEY);
+    } catch (e) {}
+
+    if (!syncOn) {
+      return (
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Google Drive sync</div>' +
+          '<p class="mono" style="color: var(--tx2); font-size: 13px; margin-top: 0">' +
+            "Keeps your progress the same on every device. Paste your Google OAuth Client ID, then connect. Do this once on each device." +
+          "</p>" +
+          '<div class="row">' +
+            '<input id="gcid" type="text" placeholder="xxxx.apps.googleusercontent.com" value="' + String(c.cid || "").replace(/"/g, "") + '" style="flex: 1; min-width: 200px">' +
+            '<button class="btn" id="gcon">Connect Google Drive</button>' +
+          "</div>" +
+        "</div>"
+      );
+    }
+
+    return (
+      '<div class="card">' +
+        '<div class="lbl" style="margin-bottom: 8px">Google Drive sync</div>' +
+        '<p class="mono" style="font-size: 13px; margin: 0 0 4px">Status: <b id="gstat">' + syncText() + "</b></p>" +
+        '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 0 0 10px">Last sync: <span id="glast">' +
+          (c.last ? new Date(c.last).toLocaleString() : "never") + "</span></p>" +
+        '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 0 0 10px">' +
+          "Every change uploads to a hidden app folder in your Drive. Resetting or importing a backup also replaces the Drive copy." +
+        "</p>" +
+        '<div class="row">' +
+          '<button class="btn" id="gnow">Sync now</button>' +
+          '<button class="btn" id="gdis">Disconnect</button>' +
+          '<button class="btn" id="gdrvundo">Restore Drive safety copy</button>' +
+          (hasBackup ? '<button class="btn" id="gundo">Restore previous local copy</button>' : "") +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function bindSync() {
+    var con = $("gcon");
+    if (con) {
+      con.onclick = function () {
+        var cid = ($("gcid").value || "").trim();
+        if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(cid)) {
+          toast("[ERROR] That doesn’t look like a Google Client ID");
+          return;
+        }
+
+        syncSet({ cid: cid, token: "", tokenExp: 0 });
+        getToken(true)
+          .then(function () {
+            syncSet({ enabled: true, base: 0, fileId: "" });
+            syncOn = true;
+            setSync("busy");
+            render();
+            return syncRun(true, true);
+          })
+          .catch(function (e) {
+            toast("[ERROR] Google sign-in failed (" + ((e && e.message) || "unknown") + ")");
+          });
+      };
+    }
+
+    var now = $("gnow");
+    if (now) {
+      now.onclick = function () {
+        syncRun(true, true);
+      };
+    }
+
+    var dis = $("gdis");
+    if (dis) {
+      dis.onclick = function () {
+        syncSet({ enabled: false, token: "", tokenExp: 0, base: 0, fileId: "", last: 0 });
+        syncOn = false;
+        setSync("off");
+        toast("[SYSTEM] Google Drive sync disconnected. Your Drive copy is kept.");
+        render();
+      };
+    }
+
+    var drv = $("gdrvundo");
+    if (drv) {
+      drv.onclick = function () {
+        driveFind(true, SYNC_PREV)
+          .then(function (pid) {
+            if (!pid) {
+              toast("[SYSTEM] No safety copy on Drive yet");
+              return;
+            }
+            return driveRead(pid, true).then(function (data) {
+              if (!valid(data)) {
+                toast("[ERROR] The safety copy is not usable");
+                return;
+              }
+
+              data = normalize(data);
+
+              var d = openDialog(
+                '<p class="mono">[ WARNING ] Replace your progress on every device with the Drive safety copy (Level ' +
+                  data.level + ", saved " + new Date(data.updatedAt).toLocaleString() + ")?</p>" +
+                '<div class="row">' +
+                  '<button class="btn red" id="dy">Restore</button>' +
+                  '<button class="btn" id="dn">Cancel</button>' +
+                "</div>",
+                false
+              );
+
+              $("dn").onclick = function () {
+                d.close();
+              };
+              $("dy").onclick = function () {
+                S = data;
+                save();
+                d.close();
+                toast("[SYSTEM] Drive safety copy restored");
+                render();
+              };
+            });
+          })
+          .catch(function () {
+            toast("[ERROR] Couldn’t reach Google Drive. Tap Sync now first.");
+          });
+      };
+    }
+
+    var undo = $("gundo");
+    if (undo) {
+      undo.onclick = function () {
+        var data = null;
+        try {
+          data = JSON.parse(localStorage.getItem(SYNC_BACKUP_KEY));
+        } catch (e) {}
+
+        if (!valid(data)) {
+          toast("[ERROR] No usable local copy found");
+          return;
+        }
+
+        data = normalize(data);
+
+        var d = openDialog(
+          '<p class="mono">[ WARNING ] Replace your current progress with the copy saved just before the last Drive download (Level ' + data.level + ")?</p>" +
+          '<div class="row">' +
+            '<button class="btn red" id="uy">Restore</button>' +
+            '<button class="btn" id="un">Cancel</button>' +
+          "</div>",
+          false
+        );
+
+        $("un").onclick = function () {
+          d.close();
+        };
+        $("uy").onclick = function () {
+          S = data;
+          save();
+          d.close();
+          toast("[SYSTEM] Previous local copy restored");
+          render();
+        };
+      };
+    }
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && syncOn) syncRun(false, false);
+  });
+
+  window.addEventListener("online", function () {
+    if (syncOn) syncRun(false, false);
+  });
+
+  setInterval(function () {
+    if (syncOn && !document.hidden) syncRun(false, false);
+  }, 180000);
 
   // ---------- rebirth ----------
   function pageLabel(key, name) {
@@ -5946,6 +6484,8 @@
       exportBtn.onclick = exportBackup;
     }
 
+    bindSync();
+
     var importBtn = $("im");
     var fileInput = $("imf");
     if (importBtn && fileInput) {
@@ -6143,6 +6683,24 @@
   }
 
   initTimerChip();
-  render();
-  boot();
+  paintSync();
+  setSync(syncOn ? (syncCfg().token && syncCfg().tokenExp > Date.now() ? "ok" : "need") : "off");
+
+  (function () {
+    var started = false;
+
+    function go() {
+      if (started) return;
+      started = true;
+      render();
+      boot();
+    }
+
+    if (syncOn && navigator.onLine) {
+      setTimeout(go, 3500);
+      syncRun(false, false).then(go, go);
+    } else {
+      go();
+    }
+  })();
 })();
