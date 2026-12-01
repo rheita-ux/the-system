@@ -1290,7 +1290,6 @@ main {
   }
 }
 
-/* Boss reminder on the dashboard */
 .boss-alert {
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -1390,7 +1389,6 @@ main {
   }
 }
 
-/* Training timer */
 .timer {
   border-color: rgba(56, 189, 248, 0.55);
   box-shadow: 0 0 18px rgba(56, 189, 248, 0.12);
@@ -1436,7 +1434,6 @@ main {
   color: var(--cy);
   cursor: pointer;
 }
-/* ---------- rebirth ---------- */
 nav a.mystery {
   color: var(--mu);
   letter-spacing: 0.2em;
