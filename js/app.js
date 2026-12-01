@@ -611,6 +611,48 @@
     return S.qCount % SOLDIER_QUOTA;
   }
 
+  function whenText(ts) {
+    var d = new Date(ts);
+    var now = new Date();
+    var yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    var time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+    if (d.toDateString() === now.toDateString()) return "Today, " + time;
+    if (d.toDateString() === yest.toDateString()) return "Yesterday, " + time;
+    return d.toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + time;
+  }
+
+  // The quests counted toward the next soldier, shown as five slots.
+  function questSlotsHtml() {
+    var prog = questProg();
+    var shown = prog ? S.qLog.slice(-prog) : [];
+    var hidden = prog - shown.length;
+    var rows = [];
+
+    for (var i = 0; i < SOLDIER_QUOTA; i++) {
+      var text;
+      var on = true;
+
+      if (i < hidden) {
+        text = "Earlier quest";
+      } else if (i - hidden < shown.length) {
+        var e = shown[i - hidden];
+        text = esc(e.t) + ' <span style="color: var(--mu)">· ' + whenText(e.at) + "</span>";
+      } else {
+        text = "—";
+        on = false;
+      }
+
+      rows.push(
+        '<div class="mono" style="font-size: 13px; padding: 3px 0; color: ' + (on ? "var(--tx)" : "var(--mu)") + '">' +
+          '<span style="color: ' + (on ? "var(--cy)" : "var(--mu)") + '">' + (on ? "✔" : "○") + "</span> " + (i + 1) + ". " + text +
+        "</div>"
+      );
+    }
+
+    return '<div style="margin-top: 10px">' + rows.join("") + "</div>";
+  }
+
   function questsToNext() {
     return SOLDIER_QUOTA - questProg();
   }
@@ -1697,6 +1739,15 @@
 
     s.qCount = typeof s.qCount === "number" && s.qCount >= 0 ? Math.floor(s.qCount) : s.soldiers.length * SOLDIER_QUOTA;
 
+    s.qLog = (Array.isArray(s.qLog) ? s.qLog : [])
+      .filter(function (x) {
+        return x && typeof x.t === "string" && typeof x.at === "number";
+      })
+      .map(function (x) {
+        return { id: typeof x.id === "number" ? x.id : 0, t: x.t.slice(0, 120), at: x.at };
+      })
+      .slice(-30);
+
     s.soldierPeak = Math.max(typeof s.soldierPeak === "number" ? Math.floor(s.soldierPeak) : 0, s.soldiers.length);
 
     var el = {};
@@ -2705,6 +2756,8 @@
       q.noCount = true;
     } else {
       S.qCount++;
+      S.qLog.push({ id: q.id, t: q.t, at: Date.now() });
+      if (S.qLog.length > 30) S.qLog.shift();
       if (S.qCount % SOLDIER_QUOTA === 0) {
         raised = true;
         q.sid = summonSoldier(q, keys).id;
@@ -2744,6 +2797,13 @@
     if (!q.noCount && S.qCount > 0) {
       var lost = S.qCount % SOLDIER_QUOTA === 0;
       S.qCount--;
+
+      for (var li = S.qLog.length - 1; li >= 0; li--) {
+        if (S.qLog[li].id === q.id) {
+          S.qLog.splice(li, 1);
+          break;
+        }
+      }
 
       if (lost && S.soldiers.length) {
         // Take back this quest's own soldier if it has one, else the newest unnamed (or newest) soldier.
@@ -4937,6 +4997,7 @@
               ? "Your army can’t grow any further."
               : questsToNext() + " more quest" + (questsToNext() === 1 ? "" : "s") + " until the next soldier. Daily, weekly and normal quests all count.") +
           "</p>" +
+          (armyFull() ? "" : questSlotsHtml()) +
         "</div>" +
 
         '<div class="tagbar">' +
@@ -5757,6 +5818,7 @@
     S.dungeons = [];
     S.soldiers = [];
     S.qCount = 0;
+    S.qLog = [];
     S.quests.forEach(function (q) {
       if (q.done) q.noCount = true;
       delete q.sid;
@@ -6696,6 +6758,7 @@
       boot();
     }
 
+    // Pull the newest save from Drive before the first render, but never wait long.
     if (syncOn && navigator.onLine) {
       setTimeout(go, 3500);
       syncRun(false, false).then(go, go);
