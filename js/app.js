@@ -656,8 +656,8 @@
     return S.soldiers.length >= SOLDIER_MAX;
   }
 
-  function summonSoldier(q, keys) {
-    var s = { id: S.nextSd++, name: "", qt: String(q.t).slice(0, 80), qd: q.d, qa: keys.slice(), at: today(), ts: Date.now() };
+  function summonSoldier() {
+    var s = { id: S.nextSd++, name: "", qt: "", qd: "", qa: [], at: today(), ts: Date.now() };
     S.soldiers.push(s);
     return s;
   }
@@ -680,21 +680,12 @@
     return n ? ' <span class="due">Shadow Army · ' + n + " · +" + pctText(soldierPct()) + "% EXP</span>" : "";
   }
 
-  function soldierOrigin(s) {
-    return (
-      s.at +
-      (s.qd ? " · " + s.qd + " quest" : "") +
-      (s.qa.length ? " · " + s.qa.map(attrName).join(", ") : "")
-    );
-  }
-
   function soldierRow(s) {
     return (
       '<div class="q' + (s.name ? "" : " worn") + '">' +
         '<div class="qt">' + (s.name ? esc(s.name) : "Unnamed shadow") +
           (s.name ? "" : ' <span class="pill" style="color: var(--cy)">NEW</span>') +
-          "<small>Origin: " + esc(s.qt) + "</small>" +
-          '<span class="mono desc">' + esc(soldierOrigin(s)) + "</span>" +
+          '<span class="mono desc">Raised on ' + esc(s.at) + "</span>" +
         "</div>" +
         '<span class="pill mono">+' + pctText(SOLDIER_PCT) + "% EXP</span>" +
         '<button class="btn sm" data-sdname="' + s.id + '">' + (s.name ? "Details" : "Name it") + "</button>" +
@@ -710,8 +701,7 @@
       '<form id="sdf" class="stack">' +
         '<div class="lbl">Shadow soldier</div>' +
         '<input id="sdn" maxlength="24" placeholder="Name your soldier" value="' + esc(s.name) + '">' +
-        '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 0">Origin: ' + esc(s.qt) + "</p>" +
-        '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 0">Raised from a quest on ' + esc(soldierOrigin(s)) + "</p>" +
+        '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 0">Raised on ' + esc(s.at) + "</p>" +
         '<p class="mono" style="color: var(--ok); font-size: 13px; margin: 0">+' + pctText(SOLDIER_PCT) + "% EXP on dailies, quests and training</p>" +
         '<div class="row">' +
           '<button class="btn">Save name</button>' +
@@ -2748,7 +2738,7 @@
       if (S.qLog.length > 30) S.qLog.shift();
       if (S.qCount % SOLDIER_QUOTA === 0) {
         raised = true;
-        q.sid = summonSoldier(q, keys).id;
+        q.sid = summonSoldier().id;
       }
     }
 
@@ -2762,7 +2752,7 @@
     toast("[QUEST COMPLETE] +" + xp + " EXP" + (bonus ? " (+" + bonus + " boost)" : "") + " · " + keys.map(attrName).join(", ") + " +" + xp);
     toast(
       raised
-        ? "[ARISE] A shadow soldier rises from “" + q.t + "”. Name it in the Arise tab."
+        ? "[ARISE] A new shadow soldier rises. Name it in the Arise tab."
         : full
           ? "[ARISE] Your army is full (" + SOLDIER_MAX + " / " + SOLDIER_MAX + "). No new soldier this time."
           : "[ARISE] Soldier progress " + questProg() + " / " + SOLDIER_QUOTA + " · " + questsToNext() + " more quest" + (questsToNext() === 1 ? "" : "s") + " to the next soldier"
