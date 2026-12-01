@@ -1,7 +1,4 @@
-/* The System: service worker.
-   Network first (so updates show up right away), falling back to the cache
-   when you're offline. Bump CACHE when you want to force a fresh start. */
-var CACHE = "the-system-v1";
+var CACHE = "the-system-v2";
 var ASSETS = [
   "./",
   "index.html",
@@ -53,7 +50,7 @@ self.addEventListener("fetch", function (e) {
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
 
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: "no-cache" })
       .then(function (res) {
         if (res && res.ok) {
           var copy = res.clone();
