@@ -59,12 +59,12 @@
   var OVERDUE_PENALTY = 25;
 
   var FREEZE_MAX = 2;
-  var SOLDIER_PCT = 0.5; // EXP boost (in %) each normal soldier gives
-  var SOLDIER_QUOTA = 5; // quests needed to raise one soldier
-  var SOLDIER_MAX = 200; // the army can't grow past this
+  var SOLDIER_PCT = 0.5;
+  var SOLDIER_QUOTA = 5;
+  var SOLDIER_MAX = 200;
   var SOLDIER_PAGE = 60;
-  var ELITE_EVERY = 25; // normal soldiers needed per elite shadow
-  var ELITE_TRIES = 3; // extraction attempts (the last one always works)
+  var ELITE_EVERY = 25;
+  var ELITE_TRIES = 3;
   var BACKUP_DAYS = 7;
   var BACKUP_SNOOZE_DAYS = 2;
 
@@ -133,13 +133,12 @@
 
   var DLOG_DAYS = 400;
   var REBIRTH_LEVEL = 100;
-  var BOSS_LEVEL = 5; // level that unlocks Boss Fights
-  var REBIRTH_PCT = 10; // EXP boost (in %) per rebirth
-  var REBIRTH_MAX = 10; // rebirths that still add boost (10 x 10% = +100% cap)
+  var BOSS_LEVEL = 5;
+  var REBIRTH_PCT = 10;
+  var REBIRTH_MAX = 10;
 
   var TITLE_ATTR = { str: "Titan", int: "Sage", vit: "Ironlung", agi: "Windrunner", sen: "All-Seeing", wlt: "Golden Hand" };
 
-  // Each title: pct = EXP boost while worn, attr = only boosts tasks tagged with that attribute.
   var TITLES = [
     { id: "streak7", name: "Week Warrior", pct: 5, need: 7, unit: "days", desc: "Reach a 7-day streak", val: function () { return S.longest; } },
     { id: "streak30", name: "Unbroken", pct: 10, need: 30, unit: "days", desc: "Reach a 30-day streak", val: function () { return S.longest; } },
@@ -367,8 +366,6 @@
     return S.rest.indexOf(key) >= 0;
   }
 
-  // True when every day strictly between `from` and `to` was a rest day,
-  // so a streak that ended on `from` can carry on at `to`.
   function bridged(from, to) {
     if (!from) return false;
     if (from >= to) return true;
@@ -586,7 +583,6 @@
     );
   }
 
-  // ---------- shadow army ----------
   function soldierPct() {
     return S.soldiers.length * SOLDIER_PCT;
   }
@@ -622,7 +618,6 @@
     return d.toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + time;
   }
 
-  // The quests counted toward the next soldier, shown as five slots.
   function questSlotsHtml() {
     var prog = questProg();
     var shown = prog ? S.qLog.slice(-prog) : [];
@@ -740,7 +735,6 @@
     };
   }
 
-  // ---------- elite (main) shadows ----------
   function eliteOf(id) {
     return ELITES.find(function (e) {
       return e.id === id;
@@ -790,7 +784,6 @@
     sfx("attr");
   }
 
-  // One extraction attempt. The last attempt always succeeds; gifts need only one.
   function extractAttempt(id) {
     var def = eliteOf(id);
     var e = S.elites[id];
@@ -956,7 +949,6 @@
     );
   }
 
-  // ---------- titles ----------
   function titleOf(id) {
     return TITLES.find(function (t) {
       return t.id === id;
@@ -1071,7 +1063,6 @@
     );
   }
 
-  // ---------- budgets ----------
   function budgetList() {
     var b = S.money.budgets;
 
@@ -1218,7 +1209,6 @@
     );
   }
 
-  // ---------- dailies heatmap ----------
   function dailyHeatmap() {
     var weeks = 26;
     var now = new Date();
@@ -1776,9 +1766,7 @@
     s.titles = tt;
     s.title = typeof s.title === "string" && s.titles[s.title] ? s.title : null;
 
-    // Once Rebirth is unlocked it stays unlocked, even if penalties drop the level later.
     s.rebirthOpen = s.rebirthOpen === true || s.level >= REBIRTH_LEVEL;
-    // Boss Fights stay unlocked once earned, and for saves that already have a boss.
     s.bossOpen = s.bossOpen === true || s.level >= BOSS_LEVEL || !!s.boss.cur || s.boss.hist.length > 0;
     s.updatedAt = typeof s.updatedAt === "number" && s.updatedAt > 0 ? s.updatedAt : 0;
     s.rebirths = typeof s.rebirths === "number" && s.rebirths > 0 ? Math.floor(s.rebirths) : 0;
@@ -2806,7 +2794,6 @@
       }
 
       if (lost && S.soldiers.length) {
-        // Take back this quest's own soldier if it has one, else the newest unnamed (or newest) soldier.
         var gone = q.sid && findSoldier(q.sid);
         if (!gone) {
           var byNew = S.soldiers.slice().sort(function (a, b) {
@@ -5237,13 +5224,12 @@
     }
   };
 
-  // ---------- google drive sync ----------
   var SYNC_KEY = "soloSystem.sync";
   var SYNC_BACKUP_KEY = "soloSystem.syncBackup";
   var SYNC_FILE = "the-system-save.json";
-  var SYNC_PREV = "the-system-save.prev.json"; // safety copy of the Drive save
+  var SYNC_PREV = "the-system-save.prev.json";
   var DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
-  var syncState = "off"; // off | ok | busy | need | err
+  var syncState = "off";
   var syncBusy = false;
   var syncQueued = false;
   var syncTimer = null;
@@ -5328,8 +5314,6 @@
     return gisPromise;
   }
 
-  // A token lasts about an hour. Google only opens its sign-in popup from a tap,
-  // so background syncs reuse the saved token and ask for a tap once it expires.
   function getToken(interactive) {
     var c = syncCfg();
     if (c.token && c.tokenExp > Date.now()) return Promise.resolve(c.token);
@@ -5426,8 +5410,6 @@
       });
   }
 
-  // Before replacing the Drive save, keep a copy of it when it is from an earlier day,
-  // when progress would go backwards, or when you chose to override it in a conflict.
   function pushLocal(id, interactive, prev, force) {
     if (!S.updatedAt) {
       S.updatedAt = Date.now();
@@ -5766,7 +5748,6 @@
     if (syncOn && !document.hidden) syncRun(false, false);
   }, 180000);
 
-  // ---------- rebirth ----------
   function pageLabel(key, name) {
     if (key === "rebirth" && !S.rebirthOpen) return "???";
     if (key === "bosses" && !S.bossOpen) return "???";
@@ -5811,7 +5792,6 @@
     S.rebirths++;
     S.rebirthAt = today();
 
-    // Reset: levels, EXP, rank, rank-up dungeons and the shadow army.
     S.level = 1;
     S.exp = 0;
     S.rank = "E";
@@ -5828,8 +5808,6 @@
       S.aexp[a[0]] = 0;
     });
 
-    // Kept: titles, worn title, elite shadows, soldier peak (elite progress),
-    // lifetime stats, streak, money, quests, dailies and boss history.
     toast("[REBIRTH] You have been reborn · Rebirth #" + S.rebirths);
     overlay("REBORN", "REBIRTH", "Rebirth #" + S.rebirths + " · +" + rebirthPct() + "% EXP");
     sfx("clear");
@@ -6480,7 +6458,6 @@
 
         S.level = lv;
         S.exp = xp;
-        // Manual edits can re-lock Rebirth, but only before the first rebirth.
         if (!S.rebirths) S.rebirthOpen = lv >= REBIRTH_LEVEL;
         if (!S.boss.cur && !S.boss.hist.length) S.bossOpen = lv >= BOSS_LEVEL;
         ATTRS.forEach(function (a) {
@@ -6739,6 +6716,16 @@
   });
 
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    var hadController = !!navigator.serviceWorker.controller;
+
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
+      location.reload();
+    });
+
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("sw.js").catch(function () {});
     });
@@ -6758,7 +6745,6 @@
       boot();
     }
 
-    // Pull the newest save from Drive before the first render, but never wait long.
     if (syncOn && navigator.onLine) {
       setTimeout(go, 3500);
       syncRun(false, false).then(go, go);
