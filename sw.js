@@ -1,9 +1,11 @@
-var CACHE = "the-system-v2";
+var CACHE = "the-system-v3";
 var ASSETS = [
   "./",
   "index.html",
   "css/style.css",
+  "css/management.css",
   "js/app.js",
+  "js/management.js",
   "manifest.webmanifest",
   "icons/icon-192.png",
   "icons/icon-512.png",
