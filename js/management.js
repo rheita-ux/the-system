@@ -103,6 +103,123 @@
     save();
   }
 
+  function history(muscle, ex) {
+    var out = [];
+    Object.keys(S.workouts).sort().forEach(function (d) {
+      var e = findEntry(d, muscle, ex, false);
+      if (e && e.sets.length) out.push({ date: d, sets: e.sets });
+    });
+    return out;
+  }
+  function prFlags(muscle, ex) {
+    var res = {};
+    var maxW = null;
+    var reps = {};
+    history(muscle, ex).forEach(function (h) {
+      res[h.date] = h.sets.map(function (s) {
+        var flag = null;
+        if (maxW !== null) {
+          if (s.w > maxW) flag = "Weight PR";
+          else if (reps[s.w] !== undefined && s.r > reps[s.w]) flag = "Rep PR";
+        }
+        if (maxW === null || s.w > maxW) maxW = s.w;
+        if (reps[s.w] === undefined || s.r > reps[s.w]) reps[s.w] = s.r;
+        return flag;
+      });
+    });
+    return res;
+  }
+  function lastBefore(muscle, ex, date) {
+    var hs = history(muscle, ex).filter(function (h) { return h.date < date; });
+    return hs.length ? hs[hs.length - 1] : null;
+  }
+  function groupSets(sets) {
+    var parts = [];
+    var cur = null;
+    sets.forEach(function (s) {
+      if (cur && cur.w === s.w) cur.r.push(s.r);
+      else { cur = { w: s.w, r: [s.r] }; parts.push(cur); }
+    });
+    return parts.map(function (p) { return fmt(p.w) + " kg × " + p.r.join(", "); }).join("  ·  ");
+  }
+  function shortDate(k) {
+    var p = k.split("-");
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    var o = { month: "short", day: "numeric" };
+    if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+    return d.toLocaleDateString(undefined, o);
+  }
+  function badge(label) {
+    var b = el("span", "m-pr", "PR");
+    b.title = label;
+    return b;
+  }
+  function svg(tag, attrs, text) {
+    var n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function chartView(muscle, ex) {
+    var wrap = el("div");
+    var hs = history(muscle, ex);
+    if (!hs.length) {
+      wrap.appendChild(el("p", "m-muted", "No sets logged for this exercise yet."));
+      return wrap;
+    }
+    var flags = prFlags(muscle, ex);
+    var tops = hs.map(function (h) {
+      return Math.max.apply(null, h.sets.map(function (s) { return s.w; }));
+    });
+    var best = Math.max.apply(null, tops);
+    var bestReps = 0;
+    hs.forEach(function (h) {
+      h.sets.forEach(function (s) { if (s.w === best && s.r > bestReps) bestReps = s.r; });
+    });
+
+    var stats = el("div", "m-stats");
+    [["Sessions", String(hs.length)], ["Heaviest", fmt(best) + " kg × " + bestReps], ["Last", shortDate(hs[hs.length - 1].date)]].forEach(function (x) {
+      var c = el("div", "stat");
+      c.appendChild(el("span", "lbl", x[0]));
+      c.appendChild(el("b", "mono", x[1]));
+      stats.appendChild(c);
+    });
+    wrap.appendChild(stats);
+
+    if (hs.length < 2) {
+      wrap.appendChild(el("p", "m-muted", "Log this exercise on at least 2 days to see a chart."));
+      return wrap;
+    }
+
+    var W = 400, H = 190, L = 40, R = 12, T = 12, B = 26;
+    var lo = Math.min.apply(null, tops);
+    var hi = Math.max.apply(null, tops);
+    var pad = (hi - lo) * 0.15 || 1;
+    lo -= pad;
+    hi += pad;
+    function X(i) { return L + i * (W - L - R) / (hs.length - 1); }
+    function Y(v) { return T + (1 - (v - lo) / (hi - lo)) * (H - T - B); }
+
+    var c = svg("svg", { viewBox: "0 0 " + W + " " + H, class: "m-chart", role: "img", "aria-label": "Top weight per session" });
+    [0, 0.5, 1].forEach(function (f) {
+      var v = lo + (hi - lo) * f;
+      c.appendChild(svg("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: "m-grid" }));
+      c.appendChild(svg("text", { x: L - 6, y: Y(v) + 3, "text-anchor": "end", class: "m-axis" }, String(Math.round(v * 10) / 10)));
+    });
+    c.appendChild(svg("text", { x: L, y: H - 8, "text-anchor": "start", class: "m-axis" }, shortDate(hs[0].date)));
+    c.appendChild(svg("text", { x: W - R, y: H - 8, "text-anchor": "end", class: "m-axis" }, shortDate(hs[hs.length - 1].date)));
+    c.appendChild(svg("polyline", { points: tops.map(function (v, i) { return X(i) + "," + Y(v); }).join(" "), class: "m-line" }));
+    tops.forEach(function (v, i) {
+      var isPr = (flags[hs[i].date] || []).indexOf("Weight PR") >= 0;
+      var dot = svg("circle", { cx: X(i), cy: Y(v), r: 4, class: "m-dot" + (isPr ? " pr" : "") });
+      dot.appendChild(svg("title", {}, shortDate(hs[i].date) + " · " + fmt(v) + " kg" + (isPr ? " · PR" : "")));
+      c.appendChild(dot);
+    });
+    wrap.appendChild(c);
+    wrap.appendChild(el("p", "m-muted", "Top weight per session. Gold dots are new weight PRs."));
+    return wrap;
+  }
+
   function calendarView() {
     var wrap = el("div", "card");
     var head = el("div", "m-head");
@@ -153,14 +270,17 @@
       var h = el("h3");
       h.appendChild(el("span", "", e.exercise));
       h.appendChild(el("span", "lbl", e.muscle));
+      h.appendChild(btn("Progress", "btn sm", function () { openChart(e.muscle, e.exercise); }));
       h.appendChild(btn("Delete", "btn sm red", function () {
         if (confirm("Delete " + e.exercise + " from this day?")) { delExercise(ui.sel, e.muscle, e.exercise); render(); }
       }));
       c.appendChild(h);
+      var fl = prFlags(e.muscle, e.exercise)[ui.sel] || [];
       e.sets.forEach(function (s, i) {
         var r = el("div", "m-set");
         r.appendChild(el("span", "n mono", "Set " + (i + 1)));
         r.appendChild(el("span", "v mono", fmt(s.w) + " kg × " + s.r + " reps"));
+        if (fl[i]) r.appendChild(badge(fl[i]));
         var x = btn("✕", "m-x", function () { delSet(ui.sel, e.muscle, e.exercise, i); render(); });
         x.setAttribute("aria-label", "Delete set " + (i + 1));
         r.appendChild(x);
@@ -171,28 +291,45 @@
     return wrap;
   }
 
-  function openDlg() {
+  function showDlg() {
     if (!dlg) {
       dlg = document.createElement("dialog");
       dlg.className = "m-dlg";
       dlg.addEventListener("click", function (ev) { if (ev.target === dlg) dlg.close(); });
       document.body.appendChild(dlg);
     }
-    dl = { step: "muscle", muscle: null, ex: null, w: "", r: "" };
     renderDlg();
     if (!dlg.open) dlg.showModal();
+  }
+  function openDlg() {
+    dl = { step: "muscle", muscle: null, ex: null, w: "", r: "" };
+    showDlg();
+  }
+  function openChart(muscle, ex) {
+    dl = { step: "chart", muscle: muscle, ex: ex, w: "", r: "" };
+    showDlg();
+  }
+  function chooseEx(name) {
+    dl.ex = name;
+    dl.step = "sets";
+    var today = findEntry(ui.sel, dl.muscle, name, false);
+    var last = lastBefore(dl.muscle, name, ui.sel);
+    var seed = today && today.sets.length ? today.sets[today.sets.length - 1] : last ? last.sets[0] : null;
+    dl.w = seed ? String(seed.w) : "";
+    dl.r = seed ? String(seed.r) : "";
+    renderDlg();
   }
 
   function renderDlg() {
     dlg.innerHTML = "";
     var h = el("div", "m-dh");
-    if (dl.step !== "muscle") {
+    if (dl.step !== "muscle" && dl.step !== "chart") {
       h.appendChild(btn("‹ Back", "btn sm", function () {
         if (dl.step === "sets") { dl.step = "exercise"; dl.ex = null; } else { dl.step = "muscle"; dl.muscle = null; }
         renderDlg();
       }));
     }
-    h.appendChild(el("h3", "", dl.step === "muscle" ? "Select muscle" : dl.step === "exercise" ? dl.muscle + ": select exercise" : dl.ex));
+    h.appendChild(el("h3", "", dl.step === "muscle" ? "Select muscle" : dl.step === "exercise" ? dl.muscle + ": select exercise" : dl.step === "chart" ? dl.ex + " · Progress" : dl.ex));
     h.appendChild(btn("✕", "m-x", function () { dlg.close(); }));
     dlg.appendChild(h);
 
@@ -223,7 +360,7 @@
       if (!exs.length) b.appendChild(el("p", "m-muted", "No exercises yet. Add one below."));
       var el2 = el("div", "m-list");
       exs.forEach(function (x, i) {
-        el2.appendChild(pickRow(x, function () { dl.ex = x; dl.step = "sets"; renderDlg(); }, function () {
+        el2.appendChild(pickRow(x, function () { chooseEx(x); }, function () {
           if (confirm("Remove " + x + " from the list? Logged workouts are kept.")) {
             S.customEx[dl.muscle].splice(i, 1);
             save();
@@ -236,11 +373,20 @@
         var name = findName(exs, n) || n;
         if (!S.customEx[dl.muscle]) S.customEx[dl.muscle] = [];
         if (!findName(S.customEx[dl.muscle], name)) { S.customEx[dl.muscle].push(name); save(); }
-        dl.ex = name;
-        dl.step = "sets";
-        renderDlg();
+        chooseEx(name);
       }));
+    } else if (dl.step === "chart") {
+      b.appendChild(chartView(dl.muscle, dl.ex));
     } else {
+      var last = lastBefore(dl.muscle, dl.ex, ui.sel);
+      var lastBox = el("div", "m-last");
+      if (last) {
+        lastBox.appendChild(el("div", "lbl", "Last session · " + shortDate(last.date)));
+        lastBox.appendChild(el("div", "mono", groupSets(last.sets)));
+      } else {
+        lastBox.appendChild(el("div", "lbl", "First time logging this exercise"));
+      }
+      b.appendChild(lastBox);
       var f2 = el("div", "m-form");
       var lw = el("label"); lw.appendChild(el("span", "lbl", "Weight (kg)"));
       var iw = el("input"); iw.type = "number"; iw.step = "0.5"; iw.min = "0"; iw.inputMode = "decimal"; iw.value = dl.w;
@@ -266,10 +412,12 @@
       var e = findEntry(ui.sel, dl.muscle, dl.ex, false);
       if (e && e.sets.length) {
         b.appendChild(el("div", "lbl", "Logged today"));
+        var dfl = prFlags(dl.muscle, dl.ex)[ui.sel] || [];
         e.sets.forEach(function (s, i) {
           var r = el("div", "m-set");
           r.appendChild(el("span", "n mono", "Set " + (i + 1)));
           r.appendChild(el("span", "v mono", fmt(s.w) + " kg × " + s.r + " reps"));
+          if (dfl[i]) r.appendChild(badge(dfl[i]));
           var x = btn("✕", "m-x", function () { delSet(ui.sel, dl.muscle, dl.ex, i); renderDlg(); render(); });
           x.setAttribute("aria-label", "Delete set " + (i + 1));
           r.appendChild(x);
