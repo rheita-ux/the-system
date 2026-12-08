@@ -185,7 +185,7 @@
     ["arise", "Arise"],
     ["titles", "Titles"],
     ["rebirth", "Rebirth"],
-    ["money", "Money"],
+    ["management", "Management"],
     ["statistics", "Statistics"],
     ["settings", "Settings"]
   ];
@@ -198,6 +198,7 @@
   var moneyMonth = null;
   var moneyFilter = "all";
   var moneyWallet = "all";
+  var mgmtTab = "workout";
   var tagFilter = null;
   var questTab = "once";
   var AC = null;
@@ -1488,6 +1489,8 @@
     s.log = cleanLog;
 
     if (!s.money || typeof s.money !== "object" || Array.isArray(s.money)) s.money = {};
+    if (!s.workouts || typeof s.workouts !== "object" || Array.isArray(s.workouts)) s.workouts = {};
+    if (!s.customEx || typeof s.customEx !== "object" || Array.isArray(s.customEx)) s.customEx = {};
 
     var m = s.money;
     var maxM = 0;
@@ -4367,6 +4370,13 @@
   }
 
   var pages = {
+    management: function () {
+      var tabs = [["workout", "Workout"], ["money", "Money"]].map(function (t) {
+        return '<button class="tag' + (mgmtTab === t[0] ? " on" : "") + '" data-mgtab="' + t[0] + '">' + t[1] + "</button>";
+      }).join("");
+      return '<div class="tags" style="margin-bottom: 16px">' + tabs + "</div>" + (mgmtTab === "money" ? pages.money() : '<div id="wk"></div>');
+    },
+
     dashboard: function () {
       var n = need(S.level);
       var pct = Math.round((S.exp / n) * 100);
@@ -5847,6 +5857,10 @@
 
   function currentPage() {
     var h = (location.hash || "#dashboard").slice(1);
+    if (h === "money") {
+      mgmtTab = "money";
+      h = "management";
+    }
     return pages[h] ? h : "dashboard";
   }
 
@@ -5888,6 +5902,8 @@
     $("side").classList.remove("open");
 
     wire();
+    var wkHost = $("wk");
+    if (wkHost && window.WorkoutUI) window.WorkoutUI.mount(wkHost, S, save);
     updateBossCountdown();
     tickTimer();
     flashId = null;
@@ -5921,6 +5937,12 @@
 
   function wire() {
     var v = $("view");
+
+    onEach(v, "[data-mgtab]", function (b) {
+      mgmtTab = b.dataset.mgtab;
+      sfx("tick");
+      render();
+    });
 
     onEach(v, "[data-dydone]", function (b) {
       completeDaily(+b.dataset.dydone);
