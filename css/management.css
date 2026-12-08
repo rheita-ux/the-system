@@ -166,10 +166,10 @@ dialog.m-dlg::backdrop {
   padding: 16px;
 }
 
-.m-pick {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+.m-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .m-list {
@@ -178,7 +178,6 @@ dialog.m-dlg::backdrop {
   gap: 8px;
 }
 
-.m-pick button,
 .m-list button.item {
   padding: 14px 10px;
   background: var(--bg2);
@@ -191,10 +190,10 @@ dialog.m-dlg::backdrop {
 }
 
 .m-list button.item {
+  flex: 1;
   text-align: left;
 }
 
-.m-pick button:hover,
 .m-list button.item:hover {
   border-color: var(--cy);
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
