@@ -1,15 +1,5 @@
 (function () {
   "use strict";
-    var MUSCLES = {
-    Chest: ["Bench Press", "Incline Bench Press", "Dumbbell Press", "Chest Fly", "Cable Crossover", "Push-ups", "Chest Dips"],
-    Back: ["Deadlift", "Pull-ups", "Lat Pulldown", "Barbell Row", "Seated Cable Row", "T-Bar Row", "Face Pull"],
-    Shoulders: ["Overhead Press", "Dumbbell Shoulder Press", "Lateral Raise", "Front Raise", "Rear Delt Fly", "Shrugs"],
-    Biceps: ["Barbell Curl", "Dumbbell Curl", "Hammer Curl", "Preacher Curl", "Cable Curl"],
-    Triceps: ["Dips", "Triceps Pushdown", "Skull Crushers", "Overhead Extension", "Close-Grip Bench Press"],
-    Legs: ["Squat", "Leg Press", "Lunges", "Romanian Deadlift", "Leg Extension", "Leg Curl", "Calf Raise"],
-    Core: ["Plank", "Crunches", "Hanging Leg Raise", "Cable Crunch", "Russian Twist"],
-    Forearms: ["Wrist Curl", "Reverse Wrist Curl", "Farmer's Walk"]
-  };
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -37,8 +27,45 @@
     b.addEventListener("click", fn);
     return b;
   }
+  function muscles() {
+    return Object.keys(S.customEx);
+  }
   function exercises(muscle) {
-    return (MUSCLES[muscle] || []).concat(S.customEx[muscle] || []);
+    return S.customEx[muscle] || [];
+  }
+  function findName(list, name) {
+    var n = name.toLowerCase();
+    for (var i = 0; i < list.length; i++) if (list[i].toLowerCase() === n) return list[i];
+    return null;
+  }
+  function pickRow(text, onPick, onRemove) {
+    var r = el("div", "m-row");
+    r.appendChild(btn(text, "item", onPick));
+    var x = btn("✕", "m-x", onRemove);
+    x.setAttribute("aria-label", "Remove " + text);
+    r.appendChild(x);
+    return r;
+  }
+  function addForm(label, placeholder, onAdd) {
+    var f = el("div", "m-form");
+    f.style.marginTop = "16px";
+    var lab = el("label");
+    lab.appendChild(el("span", "lbl", label));
+    var inp = el("input");
+    inp.type = "text";
+    inp.placeholder = placeholder;
+    inp.maxLength = 40;
+    lab.appendChild(inp);
+    f.appendChild(lab);
+    var go = btn("Add", "btn", function () {
+      var n = inp.value.trim();
+      if (n) onAdd(n); else inp.focus();
+    });
+    f.appendChild(go);
+    inp.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); go.click(); }
+    });
+    return f;
   }
   function num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
   function fmt(n) { return (Math.round(n * 100) / 100).toString(); }
@@ -171,29 +198,48 @@
 
     var b = el("div", "m-db");
     if (dl.step === "muscle") {
-      var g = el("div", "m-pick");
-      Object.keys(MUSCLES).forEach(function (m) {
-        g.appendChild(btn(m, "", function () { dl.muscle = m; dl.step = "exercise"; renderDlg(); }));
+      var ms = muscles();
+      if (!ms.length) b.appendChild(el("p", "m-muted", "No muscles yet. Add one below."));
+      var ml = el("div", "m-list");
+      ms.forEach(function (m) {
+        ml.appendChild(pickRow(m, function () { dl.muscle = m; dl.step = "exercise"; renderDlg(); }, function () {
+          if (confirm("Remove " + m + " and its exercise list? Logged workouts are kept.")) {
+            delete S.customEx[m];
+            save();
+            renderDlg();
+          }
+        }));
       });
-      b.appendChild(g);
-    } else if (dl.step === "exercise") {
-      var l = el("div", "m-list");
-      exercises(dl.muscle).forEach(function (x) {
-        l.appendChild(btn(x, "item", function () { dl.ex = x; dl.step = "sets"; renderDlg(); }));
-      });
-      b.appendChild(l);
-      var f = el("div", "m-form");
-      f.style.marginTop = "16px";
-      var lab = el("label"); lab.appendChild(el("span", "lbl", "Custom exercise"));
-      var inp = el("input"); inp.type = "text"; inp.placeholder = "Exercise name"; inp.maxLength = 60;
-      lab.appendChild(inp); f.appendChild(lab);
-      f.appendChild(btn("Save", "btn", function () {
-        var n = inp.value.trim();
-        if (!n) return;
-        if (exercises(dl.muscle).indexOf(n) < 0) { (S.customEx[dl.muscle] = S.customEx[dl.muscle] || []).push(n); save(); }
-        dl.ex = n; dl.step = "sets"; renderDlg();
+      b.appendChild(ml);
+      b.appendChild(addForm("New muscle", "e.g. Triceps", function (n) {
+        var name = findName(ms, n) || n;
+        if (!S.customEx[name]) { S.customEx[name] = []; save(); }
+        dl.muscle = name;
+        dl.step = "exercise";
+        renderDlg();
       }));
-      b.appendChild(f);
+    } else if (dl.step === "exercise") {
+      var exs = exercises(dl.muscle);
+      if (!exs.length) b.appendChild(el("p", "m-muted", "No exercises yet. Add one below."));
+      var el2 = el("div", "m-list");
+      exs.forEach(function (x, i) {
+        el2.appendChild(pickRow(x, function () { dl.ex = x; dl.step = "sets"; renderDlg(); }, function () {
+          if (confirm("Remove " + x + " from the list? Logged workouts are kept.")) {
+            S.customEx[dl.muscle].splice(i, 1);
+            save();
+            renderDlg();
+          }
+        }));
+      });
+      b.appendChild(el2);
+      b.appendChild(addForm("New exercise", "e.g. Dips", function (n) {
+        var name = findName(exs, n) || n;
+        if (!S.customEx[dl.muscle]) S.customEx[dl.muscle] = [];
+        if (!findName(S.customEx[dl.muscle], name)) { S.customEx[dl.muscle].push(name); save(); }
+        dl.ex = name;
+        dl.step = "sets";
+        renderDlg();
+      }));
     } else {
       var f2 = el("div", "m-form");
       var lw = el("label"); lw.appendChild(el("span", "lbl", "Weight (kg)"));
@@ -248,4 +294,6 @@
       render();
     }
   };
+
+  window.dispatchEvent(new Event("hashchange"));
 })();
