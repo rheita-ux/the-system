@@ -201,6 +201,7 @@
   var mgmtTab = "workout";
   var tagFilter = null;
   var questTab = "once";
+  var editDay = null;
   var AC = null;
 
   var SFX = {
@@ -1229,7 +1230,7 @@
       var e = isToday ? [liveDone, live.length, isRest(key) ? 1 : 0] : S.dlog[key];
 
       if (!e) {
-        cells += '<span class="hm" title="' + key + ': no data"></span>';
+        cells += '<span class="hm" data-hmday="' + key + '" style="cursor: pointer" title="' + key + ': no data"></span>';
         continue;
       }
 
@@ -1255,7 +1256,7 @@
       }
 
       cells +=
-        '<span class="hm' + cls + '" title="' + key + ": " + done + " / " + due + " dailies" + (rest ? " · rest day" : "") + (isToday ? " (today)" : "") + '"></span>';
+        '<span class="hm' + cls + '" data-hmday="' + key + '" style="cursor: pointer" title="' + key + ": " + done + " / " + due + " dailies" + (rest ? " · rest day" : "") + (isToday ? " (today)" : "") + '"></span>';
     }
 
     return (
@@ -1784,6 +1785,28 @@
       });
     }
     s.dlog = dl;
+
+    var dd = {};
+    if (s.dday && typeof s.dday === "object" && !Array.isArray(s.dday)) {
+      Object.keys(s.dday).forEach(function (k) {
+        var src = s.dday[k];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k < dcut || !src || typeof src !== "object") return;
+
+        var rec = {};
+        Object.keys(src).forEach(function (c) {
+          var e = src[c];
+          if (!isAttr(c) || !e || typeof e !== "object") return;
+
+          var n = function (v) {
+            return typeof v === "number" && v > 0 && isFinite(v) ? Math.floor(v) : 0;
+          };
+          rec[c] = { d: e.d ? 1 : 0, x: n(e.x), p: n(e.p), r: n(e.r) };
+        });
+
+        if (Object.keys(rec).length) dd[k] = rec;
+      });
+    }
+    s.dday = dd;
 
     if (!s.penalty || typeof s.penalty.xp !== "number" || typeof s.penalty.n !== "number") {
       s.penalty = null;
@@ -2460,6 +2483,18 @@
     }
 
     S.dailies.forEach(function (d) {
+      for (var rk = 0; rk < span; rk++) {
+        var rkey = dayKeyAdd(S.day, rk);
+        if (!dailyDue(d, rkey)) continue;
+
+        var rr = S.dday[rkey] || (S.dday[rkey] = {});
+        if (rk === 0 && d.done) {
+          rr[d.c] = { d: 1, x: d.paid ? d.paid.xp : DAILY_XP, p: 0, r: 0 };
+        } else {
+          rr[d.c] = { d: 0, x: 0, p: rk < days && !isRest(rkey) ? DAILY_PENALTY : 0, r: 0 };
+        }
+      }
+
       var misses = 0;
 
       for (var k = 0; k < days; k++) {
@@ -4369,6 +4404,237 @@
     );
   }
 
+  function editMin() {
+    var m = S.created.slice(0, 10);
+    var cut = localDay(-DLOG_DAYS);
+    if (m < cut) m = cut;
+    return m > today() ? today() : m;
+  }
+
+  function dayModel(key) {
+    var rec = S.dday[key];
+    var lg = S.dlog[key];
+    var hasRec = !!rec && Object.keys(rec).length > 0;
+    var rest = isRest(key) || !!(lg && lg[2]);
+    var dues = S.dailies.filter(function (d) {
+      return dailyDue(d, key);
+    });
+    var pending = 0;
+
+    if (!hasRec && lg && lg[0] > 0 && lg[0] < lg[1]) pending = Math.min(lg[0], dues.length);
+
+    var rows = dues.map(function (d) {
+      var e = rec && rec[d.c];
+
+      if (!e) {
+        if (!hasRec && lg && lg[1] > 0 && lg[0] >= lg[1]) e = { d: 1, x: DAILY_XP, p: 0, r: 0 };
+        else if (!hasRec && lg && lg[1] > 0 && lg[0] === 0) e = { d: 0, x: 0, p: rest ? 0 : DAILY_PENALTY, r: 0 };
+        else e = { d: 0, x: 0, p: 0, r: 0 };
+      }
+
+      return { d: d, e: e };
+    });
+
+    return { rows: rows, pending: pending, rest: rest };
+  }
+
+  function materialize(key, model) {
+    var rec = S.dday[key] || (S.dday[key] = {});
+
+    model.rows.forEach(function (r) {
+      if (!rec[r.d.c]) rec[r.d.c] = r.e;
+    });
+
+    return rec;
+  }
+
+  function pastDaily(key, cat, on) {
+    if (!key || key >= today()) return;
+
+    var model = dayModel(key);
+    if (model.pending) return;
+
+    var row = model.rows.find(function (r) {
+      return r.d.c === cat;
+    });
+    if (!row) return;
+
+    var rec = materialize(key, model);
+    var e = rec[cat];
+    if ((e.d === 1) === on) return;
+
+    if (on) {
+      var bonus = boostXp(DAILY_XP, [cat]);
+      var xp = DAILY_XP + bonus;
+      var back = e.p || 0;
+
+      if (back) {
+        restore(back);
+        gainAttr(cat, back, true);
+      }
+
+      e.r = back;
+      e.p = 0;
+      e.d = 1;
+      e.x = xp;
+      S.doneDy++;
+      logAct(key, 1);
+
+      var ups = gain(xp);
+      var attrUps = gainAttr(cat, xp);
+
+      toast(
+        "[DAILY COMPLETE] " + key + " · +" + xp + " EXP" +
+          (back ? " · penalty refunded +" + back : "") + " · " + attrName(cat)
+      );
+      sfx(ups ? "level" : attrUps ? "attr" : "done");
+    } else {
+      var lost = e.x || 0;
+      var again = e.r || 0;
+
+      if (lost) {
+        lose(lost);
+        loseAttr(cat, lost);
+      }
+
+      if (again) {
+        lose(again, true);
+        loseAttr(cat, again);
+      }
+
+      e.d = 0;
+      e.x = 0;
+      e.p = again;
+      e.r = 0;
+      S.doneDy = Math.max(0, S.doneDy - 1);
+      logAct(key, -1);
+
+      toast("[SYSTEM] " + key + " daily undone · -" + (lost + again) + " EXP");
+      sfx("undo");
+    }
+
+    var done = model.rows.filter(function (r) {
+      return rec[r.d.c].d;
+    }).length;
+
+    S.dlog[key] = [done, model.rows.length, model.rest ? 1 : 0];
+    save();
+    render();
+  }
+
+  function resolveDay(key, cats) {
+    var model = dayModel(key);
+    var rec = {};
+
+    model.rows.forEach(function (r) {
+      rec[r.d.c] =
+        cats.indexOf(r.d.c) >= 0
+          ? { d: 1, x: DAILY_XP, p: 0, r: 0 }
+          : { d: 0, x: 0, p: model.rest ? 0 : DAILY_PENALTY, r: 0 };
+    });
+
+    S.dday[key] = rec;
+    save();
+    toast("[SYSTEM] Record saved for " + key);
+    render();
+  }
+
+  function dayEditor() {
+    var t = today();
+    var min = editMin();
+
+    if (!editDay || editDay > t || editDay < min) {
+      var y = yesterday();
+      editDay = y >= min ? y : t;
+    }
+
+    var key = editDay;
+    var label = new Date(key + "T00:00:00").toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric"
+    });
+
+    var head =
+      '<div class="row">' +
+        '<button class="btn sm" data-edstep="-1"' + (key <= min ? " disabled" : "") + ' aria-label="Previous day">◀</button>' +
+        '<input type="date" id="edd" value="' + key + '" min="' + min + '" max="' + t + '">' +
+        '<button class="btn sm" data-edstep="1"' + (key >= t ? " disabled" : "") + ' aria-label="Next day">▶</button>' +
+        (key !== t ? '<button class="btn sm" data-edgo="' + t + '">Today</button>' : "") +
+      "</div>" +
+      '<div class="mono" style="color: var(--tx2); font-size: 13px; margin-top: 8px">' + label + "</div>";
+
+    var body;
+
+    if (key === t) {
+      body =
+        '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 12px 0 0">' +
+          "Today’s dailies are handled on the Daily page. Pick an earlier date to fix one you forgot to tick." +
+        "</p>" +
+        '<a class="btn" href="#daily" style="display: inline-block; margin-top: 10px; text-decoration: none">Open Daily page</a>';
+    } else {
+      var model = dayModel(key);
+
+      if (!model.rows.length) {
+        body = '<div class="empty">No dailies were due on this day.</div>';
+      } else if (model.pending) {
+        body =
+          '<p class="mono" style="color: var(--warn); font-size: 13px; margin: 12px 0 8px">' +
+            "This day was saved before task-level records existed. " + model.pending + " of " + model.rows.length +
+            " dailies were counted as done. Tick the " + model.pending + " you actually finished, then save." +
+          "</p>" +
+          '<div class="wdays" id="edres">' +
+            model.rows.map(function (r) {
+              return '<label><input type="checkbox" value="' + r.d.c + '"> ' + esc(r.d.t) + "</label>";
+            }).join("") +
+          "</div>" +
+          '<button class="btn" id="edresb" data-need="' + model.pending + '" style="margin-top: 10px">Save record</button>';
+      } else {
+        var doneN = model.rows.filter(function (r) {
+          return r.e.d;
+        }).length;
+
+        body =
+          '<div class="row" style="justify-content: space-between; margin-top: 12px">' +
+            '<span class="lbl">Dailies that day</span>' +
+            '<b class="mono" style="color: var(--cy)">' + doneN + " / " + model.rows.length + (model.rest ? " · rest day" : "") + "</b>" +
+          "</div>" +
+          model.rows.map(function (r) {
+            var d = r.d;
+            var e = r.e;
+            var info = e.d
+              ? e.r ? "Penalty of -" + e.r + " EXP was refunded" : "Completed"
+              : e.p ? "Missed · -" + e.p + " EXP penalty applied" : model.rest ? "Rest day" : "Not completed";
+
+            return (
+              '<div class="q' + (e.d ? " done" : "") + '">' +
+                '<div class="qt">' + esc(d.t) +
+                  "<small>" + attrName(d.c) + " · " + info + "</small>" +
+                "</div>" +
+                '<span class="pill mono">+' + DAILY_XP + " EXP</span>" +
+                (e.d
+                  ? '<span class="pill" style="color: var(--ok)">Done</span>' +
+                    '<button class="btn sm" data-pundo="' + d.c + '">Undo</button>'
+                  : '<button class="btn sm" data-pdone="' + d.c + '">Mark done</button>') +
+              "</div>"
+            );
+          }).join("");
+      }
+    }
+
+    return (
+      '<div class="card" id="dayEd">' +
+        '<div class="lbl" style="margin-bottom: 8px">Edit a past day</div>' +
+        '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 0 0 12px">' +
+          "Forgot to tick a daily? Pick the date and mark it done. You get its EXP, and a missed-day penalty is refunded. Undo reverses both. Your streak is not changed. You can also click a square in the heatmap above." +
+        "</p>" +
+        head +
+        body +
+      "</div>"
+    );
+  }
+
   var pages = {
     management: function () {
       var tabs = [["workout", "Workout"], ["money", "Money"]].map(function (t) {
@@ -4926,7 +5192,8 @@
           }).join("") +
         "</div>" +
         heatmap() +
-        dailyHeatmap()
+        dailyHeatmap() +
+        dayEditor()
       );
     },
 
@@ -5974,6 +6241,61 @@
     onEach(v, "[data-twear]", function (b) {
       wearTitle(b.dataset.twear);
     });
+
+    var edd = $("edd");
+    if (edd) {
+      edd.onchange = function () {
+        if (!edd.value) return;
+        editDay = edd.value;
+        render();
+      };
+    }
+
+    onEach(v, "[data-edstep]", function (b) {
+      editDay = dayKeyAdd(editDay, +b.dataset.edstep);
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-edgo]", function (b) {
+      editDay = b.dataset.edgo;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-hmday]", function (b) {
+      editDay = b.dataset.hmday;
+      sfx("tick");
+      render();
+
+      var ed = $("dayEd");
+      if (ed && ed.scrollIntoView) ed.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+
+    onEach(v, "[data-pdone]", function (b) {
+      pastDaily(editDay, b.dataset.pdone, true);
+    });
+
+    onEach(v, "[data-pundo]", function (b) {
+      pastDaily(editDay, b.dataset.pundo, false);
+    });
+
+    var resBtn = $("edresb");
+    if (resBtn) {
+      resBtn.onclick = function () {
+        var cats = Array.prototype.map.call($("edres").querySelectorAll("input:checked"), function (c) {
+          return c.value;
+        });
+        var needN = +resBtn.dataset.need;
+
+        if (cats.length !== needN) {
+          toast("[ERROR] Tick exactly " + needN + " daily" + (needN === 1 ? "" : "s"));
+          return;
+        }
+
+        resolveDay(editDay, cats);
+      };
+    }
 
     var restBtn = $("dyrest");
     if (restBtn) restBtn.onclick = toggleRest;
