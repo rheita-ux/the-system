@@ -296,3 +296,50 @@ dialog.m-dlg::backdrop {
     min-height: 36px;
   }
 }
+
+.m-mu {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--bd);
+}
+
+.m-mu:last-child {
+  border: 0;
+}
+
+.m-mu .rk {
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
+}
+
+.m-mu-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.m-mu-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.m-mu-top b {
+  flex: 1;
+  font-size: 16px;
+}
+
+.m-mu .bar {
+  margin: 6px 0;
+}
+
+.m-lag {
+  padding: 1px 8px;
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  color: var(--warn);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
