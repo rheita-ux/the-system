@@ -199,6 +199,7 @@
   var moneyFilter = "all";
   var moneyWallet = "all";
   var mgmtTab = "workout";
+  window.SystemUI = { toast: function (m) { toast(m); }, sfx: function (n) { sfx(n); } };
   var tagFilter = null;
   var questTab = "all";
   var editDay = null;
@@ -4637,10 +4638,10 @@
 
   var pages = {
     management: function () {
-      var tabs = [["workout", "Workout"], ["money", "Money"]].map(function (t) {
+      var tabs = [["workout", "Workout"], ["muscles", "Muscles"], ["money", "Money"]].map(function (t) {
         return '<button class="tag' + (mgmtTab === t[0] ? " on" : "") + '" data-mgtab="' + t[0] + '">' + t[1] + "</button>";
       }).join("");
-      return '<div class="tags" style="margin-bottom: 16px">' + tabs + "</div>" + (mgmtTab === "money" ? pages.money() : '<div id="wk"></div>');
+      return '<div class="tags" style="margin-bottom: 16px">' + tabs + "</div>" + (mgmtTab === "money" ? pages.money() : mgmtTab === "muscles" ? '<div id="mu"></div>' : '<div id="wk"></div>');
     },
 
     dashboard: function () {
@@ -6171,6 +6172,8 @@
     wire();
     var wkHost = $("wk");
     if (wkHost && window.WorkoutUI) window.WorkoutUI.mount(wkHost, S, save);
+    var muHost = $("mu");
+    if (muHost && window.MuscleUI) window.MuscleUI.mount(muHost, S);
     updateBossCountdown();
     tickTimer();
     flashId = null;

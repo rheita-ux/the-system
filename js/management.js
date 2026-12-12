@@ -86,8 +86,10 @@
     if (!day.length) delete S.workouts[date];
   }
   function addSet(w, r) {
+    var before = muscleStat(dl.muscle);
     findEntry(ui.sel, dl.muscle, dl.ex, true).sets.push({ w: w, r: r });
     save();
+    announce(before, muscleStat(dl.muscle), dl.muscle);
   }
   function delSet(date, muscle, ex, idx) {
     var e = findEntry(date, muscle, ex, false);
@@ -218,6 +220,112 @@
     wrap.appendChild(c);
     wrap.appendChild(el("p", "m-muted", "Top weight per session. Gold dots are new weight PRs."));
     return wrap;
+  }
+
+  var MU_SET_EXP = 10;
+  var MU_PR_EXP = 25;
+  var MU_DAY_CAP = 10;
+  var MU_LV_BASE = 50;
+  var MU_RANKS = [[1, "E"], [5, "D"], [10, "C"], [20, "B"], [30, "A"], [50, "S"]];
+  var muHost = null;
+
+  function muNeed(lv) { return MU_LV_BASE * lv; }
+  function muRank(lv) {
+    var r = "E";
+    MU_RANKS.forEach(function (x) { if (lv >= x[0]) r = x[1]; });
+    return r;
+  }
+  function muNextRank(lv) {
+    for (var i = 0; i < MU_RANKS.length; i++) if (MU_RANKS[i][0] > lv) return MU_RANKS[i];
+    return null;
+  }
+  function muscleStat(muscle) {
+    var flagsByEx = {};
+    var total = 0;
+    var sets = 0;
+    Object.keys(S.workouts).sort().forEach(function (d) {
+      var counted = 0;
+      (S.workouts[d] || []).forEach(function (e) {
+        if (e.muscle !== muscle) return;
+        if (!flagsByEx[e.exercise]) flagsByEx[e.exercise] = prFlags(muscle, e.exercise);
+        var fl = flagsByEx[e.exercise][d] || [];
+        e.sets.forEach(function (s, i) {
+          sets++;
+          if (counted < MU_DAY_CAP) { total += MU_SET_EXP; counted++; }
+          if (fl[i]) total += MU_PR_EXP;
+        });
+      });
+    });
+    var lv = 1;
+    var rem = total;
+    while (rem >= muNeed(lv)) { rem -= muNeed(lv); lv++; }
+    return { muscle: muscle, total: total, sets: sets, level: lv, exp: rem, need: muNeed(lv), rank: muRank(lv) };
+  }
+  function allMuscles() {
+    var seen = {};
+    var out = [];
+    muscles().forEach(function (m) { seen[m] = 1; out.push(m); });
+    Object.keys(S.workouts).forEach(function (d) {
+      (S.workouts[d] || []).forEach(function (e) {
+        if (!seen[e.muscle]) { seen[e.muscle] = 1; out.push(e.muscle); }
+      });
+    });
+    return out;
+  }
+  function muscleRankView() {
+    var wrap = el("div");
+    var stats = allMuscles().map(muscleStat).sort(function (a, b) { return b.total - a.total; });
+    var intro = el("div", "card");
+    intro.appendChild(el("div", "lbl", "Muscle ranking"));
+    intro.appendChild(el("p", "m-muted", MU_SET_EXP + " EXP per set (up to " + MU_DAY_CAP + " sets per muscle per day) and +" + MU_PR_EXP + " EXP for every PR. Muscle ranks are separate from your main EXP."));
+    wrap.appendChild(intro);
+
+    if (!stats.length) {
+      wrap.appendChild(el("div", "card m-empty", "No muscles yet. Log a workout and it will appear here."));
+      return wrap;
+    }
+
+    var lag = null;
+    if (stats.length > 1 && stats[stats.length - 1].total < stats[0].total) lag = stats[stats.length - 1].muscle;
+
+    var card = el("div", "card");
+    stats.forEach(function (st) {
+      var row = el("div", "m-mu");
+      row.appendChild(el("span", "rk rk-" + st.rank, st.rank));
+      var mid = el("div", "m-mu-body");
+      var top = el("div", "m-mu-top");
+      top.appendChild(el("b", "", st.muscle));
+      if (st.muscle === lag) top.appendChild(el("span", "m-lag", "Lagging"));
+      top.appendChild(el("span", "mono m-muted", "Lv " + st.level));
+      mid.appendChild(top);
+      var bar = el("div", "bar");
+      var fill = el("i");
+      fill.style.width = Math.round(st.exp / st.need * 100) + "%";
+      bar.appendChild(fill);
+      mid.appendChild(bar);
+      var nx = muNextRank(st.level);
+      mid.appendChild(el("div", "mono m-muted", st.exp + " / " + st.need + " EXP · " + st.sets + (st.sets === 1 ? " set" : " sets") + (nx ? " · Rank " + nx[1] + " at Lv " + nx[0] : " · Max rank")));
+      row.appendChild(mid);
+      card.appendChild(row);
+    });
+    wrap.appendChild(card);
+    return wrap;
+  }
+  function renderMuscles() {
+    if (!muHost || !muHost.isConnected) return;
+    muHost.innerHTML = "";
+    muHost.appendChild(muscleRankView());
+  }
+  function announce(before, after, muscle) {
+    var ui2 = window.SystemUI;
+    if (!ui2 || after.level <= before.level) return;
+    if (after.rank !== before.rank) {
+      ui2.toast("[RANK UP] " + muscle + " is now Rank " + after.rank + " · Lv " + after.level);
+      ui2.sfx("clear");
+    } else {
+      ui2.toast("[LEVEL UP] " + muscle + " is now Lv " + after.level);
+      ui2.sfx("attr");
+    }
   }
 
   function calendarView() {
@@ -435,6 +543,13 @@
     host.innerHTML = "";
     host.appendChild(ui.sel ? dayView() : calendarView());
   }
+
+  window.MuscleUI = {
+    mount: function (h, state) {
+      muHost = h; S = state;
+      renderMuscles();
+    }
+  };
 
   window.WorkoutUI = {
     mount: function (h, state, saveFn) {
