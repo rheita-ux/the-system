@@ -200,7 +200,7 @@
   var moneyWallet = "all";
   var mgmtTab = "workout";
   var tagFilter = null;
-  var questTab = "once";
+  var questTab = "all";
   var editDay = null;
   var AC = null;
 
