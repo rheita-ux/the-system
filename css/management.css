@@ -350,28 +350,35 @@ dialog.m-dlg::backdrop {
 
 .m-plan-h {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+}
+
+.m-plan-btns {
+  display: flex;
+  flex: none;
+  gap: 8px;
 }
 
 .m-plan-name {
+  margin-top: 2px;
+  color: var(--cy);
   font-size: 20px;
   font-weight: 700;
-  color: var(--cy);
 }
 
-.m-plan .btn:last-child:not(.sm) {
-  margin-top: 12px;
+.m-plan > .m-muted {
+  margin: 0;
 }
 
 .m-plan-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--bd);
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--bd);
 }
 
 .m-plan-mid {
@@ -384,13 +391,26 @@ dialog.m-dlg::backdrop {
 }
 
 .m-plan-ck {
-  width: 20px;
-  color: var(--mu);
-  text-align: center;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--mu);
+  border-radius: 50%;
+  color: #06210f;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .m-plan-ck.on {
-  color: var(--ok);
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.m-plan-ck.on::after {
+  content: "\2713";
 }
 
 .m-hint {
@@ -408,40 +428,94 @@ dialog.m-dlg::backdrop {
   font-size: 15px;
 }
 
-.m-sday {
+.m-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.m-wk {
+  min-width: 0;
+  padding: 6px 2px;
+  background: var(--bg2);
+  border: 1px solid var(--bd);
+  border-radius: 6px;
+  text-align: center;
+}
+
+.m-wk.today {
+  border-color: var(--cy);
+}
+
+.m-wk small {
+  display: block;
+  color: var(--mu);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.m-wk span {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-wk.rest span {
+  color: var(--mu);
+}
+
+.m-part {
   margin-bottom: 12px;
-  padding: 10px 12px;
+  padding: 12px;
   background: var(--bg2);
   border: 1px solid var(--bd);
   border-radius: 8px;
 }
 
-.m-sday.now {
-  border-color: var(--cy);
-}
-
-.m-sday-h {
-  display: flex;
+.m-part-h {
+  display: grid;
+  grid-template-columns: 1fr 96px auto;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
-.m-sday-h input[type="text"] {
-  flex: 1;
+.m-part-h input,
+.m-part-h select {
+  width: 100%;
   min-width: 0;
 }
 
-.m-rest {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--tx2);
-  font-size: 13px;
+.m-sline {
+  padding: 6px 0;
+  border-top: 1px solid var(--bd);
 }
 
 .m-sitem {
   flex: 1;
-  padding: 4px 0;
+  min-width: 0;
   font-size: 14px;
+}
+
+.m-sitem small {
+  margin-left: 8px;
+  color: var(--mu);
+  font-size: 12px;
+}
+
+.m-part > .btn.sm {
+  margin-top: 8px;
+}
+
+.m-add-part {
+  width: 100%;
+}
+
+.m-add-part + .m-muted {
+  margin-top: 10px;
 }
