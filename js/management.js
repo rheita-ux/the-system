@@ -27,11 +27,16 @@
     b.addEventListener("click", fn);
     return b;
   }
+  function sortNames(list) {
+    return list.slice().sort(function (a, b) {
+      return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+    });
+  }
   function muscles() {
-    return Object.keys(S.customEx);
+    return sortNames(Object.keys(S.customEx));
   }
   function exercises(muscle) {
-    return S.customEx[muscle] || [];
+    return sortNames(S.customEx[muscle] || []);
   }
   function findName(list, name) {
     var n = name.toLowerCase();
@@ -328,10 +333,8 @@
     }
   }
 
-  var REP_MIN = 8;
-  var REP_MAX = 12;
   var SETS_DEFAULT = 3;
-  var WEIGHT_STEP = 2.5;
+  var REPS_DEFAULT = "8-12";
   var WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
   var SPLIT_DEFAULT = [["Upper", 1], ["Lower", 2], ["Push", 4], ["Pull", 5], ["Legs", 6]];
 
@@ -343,10 +346,20 @@
     var p = k.split("-");
     return new Date(+p[0], +p[1] - 1, +p[2]).getDay();
   }
+  // Fixes a list of planned exercises in place so open editors keep pointing at live data.
   function cleanItems(arr) {
-    return (Array.isArray(arr) ? arr : []).filter(function (it) {
-      return it && typeof it.muscle === "string" && typeof it.exercise === "string";
-    }).map(function (it) { return { muscle: it.muscle, exercise: it.exercise }; });
+    if (!Array.isArray(arr)) return [];
+    for (var i = arr.length - 1; i >= 0; i--) {
+      var it = arr[i];
+      if (!it || typeof it.muscle !== "string" || typeof it.exercise !== "string") arr.splice(i, 1);
+    }
+    arr.forEach(function (it) {
+      var n = parseInt(it.sets, 10);
+      var reps = typeof it.reps === "string" ? it.reps.trim().slice(0, 8) : typeof it.reps === "number" ? String(it.reps) : "";
+      it.sets = n >= 1 && n <= 20 ? n : SETS_DEFAULT;
+      it.reps = reps || REPS_DEFAULT;
+    });
+    return arr;
   }
   function ensureSplit() {
     var sp = S.split;
@@ -369,13 +382,13 @@
       sp.parts = parts;
     }
     delete sp.days; delete sp.anchor; delete sp.idx;
-    sp.parts = sp.parts.filter(function (p) { return p && typeof p === "object"; }).map(function (p) {
-      var day = typeof p.day === "number" && p.day >= -1 && p.day <= 6 && p.day % 1 === 0 ? p.day : -1;
-      return {
-        name: typeof p.name === "string" && p.name.trim() ? p.name.trim().slice(0, 20) : "Workout",
-        day: day,
-        items: cleanItems(p.items)
-      };
+    for (var pi = sp.parts.length - 1; pi >= 0; pi--) {
+      if (!sp.parts[pi] || typeof sp.parts[pi] !== "object") sp.parts.splice(pi, 1);
+    }
+    sp.parts.forEach(function (p) {
+      p.day = typeof p.day === "number" && p.day >= -1 && p.day <= 6 && p.day % 1 === 0 ? p.day : -1;
+      p.name = typeof p.name === "string" && p.name.trim() ? p.name.trim().slice(0, 20) : "Workout";
+      p.items = cleanItems(p.items);
     });
     return sp;
   }
@@ -384,56 +397,12 @@
     return ensureSplit().parts.filter(function (p) { return p.day === wd; });
   }
 
-  function suggest(muscle, ex, date) {
-    var last = lastBefore(muscle, ex, date);
-    if (!last || !last.sets.length) return null;
-    var top = Math.max.apply(null, last.sets.map(function (s) { return s.w; }));
-    var work = last.sets.filter(function (s) { return s.w === top; });
-    var n = Math.max(work.length, SETS_DEFAULT);
-    var reps = work.map(function (s) { return s.r; });
-    var w = top;
-    var out = [];
-    var note;
-    var i;
-    if (top === 0) {
-      for (i = 0; i < n; i++) out.push((reps[i] !== undefined ? reps[i] : reps[reps.length - 1]) + 1);
-      note = "Bodyweight: add one rep to each set.";
-    } else if (reps.every(function (r) { return r >= REP_MAX; })) {
-      w = top + WEIGHT_STEP;
-      for (i = 0; i < n; i++) out.push(REP_MIN);
-      note = "You hit " + REP_MAX + " reps on every set. Add " + fmt(WEIGHT_STEP) + " kg and start back at " + REP_MIN + ".";
-    } else if (reps.some(function (r) { return r < REP_MIN; })) {
-      for (i = 0; i < n; i++) out.push(REP_MIN);
-      note = "Some sets fell under " + REP_MIN + " reps. Hold the weight and get every set to " + REP_MIN + "+.";
-    } else {
-      var lastT = 0;
-      for (i = 0; i < n; i++) {
-        var base = reps[i] !== undefined ? reps[i] : reps[reps.length - 1];
-        lastT = Math.min(REP_MAX, base + 1);
-        out.push(lastT);
-      }
-      note = "Same weight, add one rep per set until every set reaches " + REP_MAX + ".";
-    }
-    return { w: w, reps: out, note: note };
-  }
-  function sugText(sg) {
-    return (sg.w === 0 ? "Bodyweight" : fmt(sg.w) + " kg") + " × " + sg.reps.join(", ");
-  }
   function seedInputs() {
     var today = findEntry(ui.sel, dl.muscle, dl.ex, false);
-    var sg = suggest(dl.muscle, dl.ex, ui.sel);
-    var n = today ? today.sets.length : 0;
-    if (n) {
-      var ls = today.sets[n - 1];
-      dl.w = String(ls.w);
-      dl.r = String(sg && sg.w === ls.w && sg.reps[n] !== undefined ? sg.reps[n] : ls.r);
-    } else if (sg) {
-      dl.w = String(sg.w);
-      dl.r = String(sg.reps[0]);
-    } else {
-      dl.w = "";
-      dl.r = "";
-    }
+    var last = lastBefore(dl.muscle, dl.ex, ui.sel);
+    var seed = today && today.sets.length ? today.sets[today.sets.length - 1] : last ? last.sets[0] : null;
+    dl.w = seed ? String(seed.w) : "";
+    dl.r = seed ? String(seed.r) : "";
   }
   function openSets(muscle, ex) {
     dl = { step: "sets", muscle: muscle, ex: ex, w: "", r: "" };
@@ -458,8 +427,7 @@
     r.appendChild(ck);
     var mid = el("div", "m-plan-mid");
     mid.appendChild(el("b", "", it.exercise));
-    var sg = suggest(it.muscle, it.exercise, date);
-    var sub = it.muscle + " · " + (sg ? "Target " + sugText(sg) : "First time, set your own starting weight");
+    var sub = it.muscle + " · " + it.sets + " × " + it.reps;
     if (n) sub += " · " + n + (n === 1 ? " set" : " sets") + " logged";
     mid.appendChild(el("div", "m-muted", sub));
     r.appendChild(mid);
@@ -546,13 +514,58 @@
         row.appendChild(rm);
         box.appendChild(row);
         p.items.forEach(function (it, k) {
-          var ir = el("div", "m-row m-sline");
+          var ir = el("div", "m-sline");
+          var top = el("div", "m-row");
+          var ar = el("div", "m-arrows");
+          var up = btn("↑", "btn sm m-ar", function () {
+            var t = p.items[k]; p.items[k] = p.items[k - 1]; p.items[k - 1] = t;
+            save(); renderDlg(); render();
+          });
+          up.disabled = k === 0;
+          up.setAttribute("aria-label", "Move " + it.exercise + " up");
+          var dn = btn("↓", "btn sm m-ar", function () {
+            var t = p.items[k]; p.items[k] = p.items[k + 1]; p.items[k + 1] = t;
+            save(); renderDlg(); render();
+          });
+          dn.disabled = k === p.items.length - 1;
+          dn.setAttribute("aria-label", "Move " + it.exercise + " down");
+          ar.appendChild(up);
+          ar.appendChild(dn);
+          top.appendChild(ar);
           var nm = el("span", "m-sitem", it.exercise);
           nm.appendChild(el("small", "", it.muscle));
-          ir.appendChild(nm);
+          top.appendChild(nm);
           var x = btn("✕", "m-x", function () { p.items.splice(k, 1); save(); renderDlg(); render(); });
           x.setAttribute("aria-label", "Remove " + it.exercise);
-          ir.appendChild(x);
+          top.appendChild(x);
+          ir.appendChild(top);
+
+          var cfg = el("div", "m-cfg");
+          var ls = el("label");
+          ls.appendChild(el("span", "lbl", "Sets"));
+          var si = el("input");
+          si.type = "number"; si.min = "1"; si.max = "20"; si.step = "1"; si.inputMode = "numeric";
+          si.value = String(it.sets);
+          si.addEventListener("input", function () {
+            var v = parseInt(si.value, 10);
+            if (v >= 1) { it.sets = Math.min(20, v); save(); }
+          });
+          si.addEventListener("change", function () { si.value = String(it.sets); render(); });
+          ls.appendChild(si);
+          cfg.appendChild(ls);
+          var lr = el("label");
+          lr.appendChild(el("span", "lbl", "Reps"));
+          var ri = el("input");
+          ri.type = "text"; ri.maxLength = 8; ri.placeholder = REPS_DEFAULT;
+          ri.value = it.reps;
+          ri.addEventListener("input", function () {
+            var v = ri.value.trim().slice(0, 8);
+            if (v) { it.reps = v; save(); }
+          });
+          ri.addEventListener("change", function () { ri.value = it.reps; render(); });
+          lr.appendChild(ri);
+          cfg.appendChild(lr);
+          ir.appendChild(cfg);
           box.appendChild(ir);
         });
         box.appendChild(btn("+ Exercise", "btn sm", function () { dl.pd = i; dl.step = "pmuscle"; renderDlg(); }));
@@ -590,7 +603,7 @@
         var part = sp.parts[dl.pd];
         if (part) {
           var dup = part.items.some(function (it) { return it.muscle === dl.muscle && it.exercise === name; });
-          if (!dup) { part.items.push({ muscle: dl.muscle, exercise: name }); save(); }
+          if (!dup) { part.items.push({ muscle: dl.muscle, exercise: name, sets: SETS_DEFAULT, reps: REPS_DEFAULT }); save(); }
         }
         dl.step = "split";
         renderDlg();
@@ -766,7 +779,8 @@
       exs.forEach(function (x, i) {
         el2.appendChild(pickRow(x, function () { chooseEx(x); }, function () {
           if (confirm("Remove " + x + " from the list? Logged workouts are kept.")) {
-            S.customEx[dl.muscle].splice(i, 1);
+            var at = S.customEx[dl.muscle].indexOf(x);
+            if (at >= 0) S.customEx[dl.muscle].splice(at, 1);
             save();
             renderDlg();
           }
@@ -791,14 +805,6 @@
         lastBox.appendChild(el("div", "lbl", "First time logging this exercise"));
       }
       b.appendChild(lastBox);
-      var sg = suggest(dl.muscle, dl.ex, ui.sel);
-      if (sg) {
-        var hint = el("div", "m-hint");
-        hint.appendChild(el("div", "lbl", "Target today"));
-        hint.appendChild(el("div", "mono", sugText(sg)));
-        hint.appendChild(el("div", "m-muted", sg.note));
-        b.appendChild(hint);
-      }
       var f2 = el("div", "m-form");
       var lw = el("label"); lw.appendChild(el("span", "lbl", "Weight (kg)"));
       var iw = el("input"); iw.type = "number"; iw.step = "0.5"; iw.min = "0"; iw.inputMode = "decimal"; iw.value = dl.w;
