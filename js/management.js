@@ -332,51 +332,56 @@
   var REP_MAX = 12;
   var SETS_DEFAULT = 3;
   var WEIGHT_STEP = 2.5;
-  var SPLIT_DEFAULT = ["Upper", "Lower", "Rest", "Push", "Pull", "Legs", "Rest"];
+  var WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+  var SPLIT_DEFAULT = [["Upper", 1], ["Lower", 2], ["Push", 4], ["Pull", 5], ["Legs", 6]];
 
-  function dayNum(k) {
-    var p = k.split("-");
-    return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000;
-  }
   function todayKey() {
     var t = new Date();
     return dkey(t.getFullYear(), t.getMonth(), t.getDate());
   }
+  function weekdayOf(k) {
+    var p = k.split("-");
+    return new Date(+p[0], +p[1] - 1, +p[2]).getDay();
+  }
+  function cleanItems(arr) {
+    return (Array.isArray(arr) ? arr : []).filter(function (it) {
+      return it && typeof it.muscle === "string" && typeof it.exercise === "string";
+    }).map(function (it) { return { muscle: it.muscle, exercise: it.exercise }; });
+  }
   function ensureSplit() {
     var sp = S.split;
     if (!sp || typeof sp !== "object" || Array.isArray(sp)) sp = S.split = {};
-    if (typeof sp.anchor !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(sp.anchor)) sp.anchor = todayKey();
-    if (typeof sp.idx !== "number" || sp.idx < 0 || sp.idx > 6 || sp.idx % 1) sp.idx = 0;
-    if (!Array.isArray(sp.days)) sp.days = [];
-    var days = [];
-    for (var i = 0; i < 7; i++) {
-      var d = sp.days[i] && typeof sp.days[i] === "object" ? sp.days[i] : {};
-      var items = (Array.isArray(d.items) ? d.items : []).filter(function (it) {
-        return it && typeof it.muscle === "string" && typeof it.exercise === "string";
-      }).map(function (it) { return { muscle: it.muscle, exercise: it.exercise }; });
-      var rest = typeof d.rest === "boolean" ? d.rest : SPLIT_DEFAULT[i] === "Rest";
-      days.push({
-        name: typeof d.name === "string" && d.name.trim() ? d.name.trim().slice(0, 20) : SPLIT_DEFAULT[i],
-        rest: rest,
-        items: items
-      });
+    if (!Array.isArray(sp.parts)) {
+      var parts = [];
+      if (Array.isArray(sp.days) && typeof sp.anchor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.anchor)) {
+        // migrate the earlier rolling 7-day cycle to fixed weekdays
+        var a = sp.anchor.split("-");
+        var base = Date.UTC(+a[0], +a[1] - 1, +a[2]);
+        var idx = typeof sp.idx === "number" ? sp.idx : 0;
+        sp.days.forEach(function (d, i) {
+          if (!d || d.rest) return;
+          var wd = new Date(base + (i - idx) * 86400000).getUTCDay();
+          parts.push({ name: String(d.name || "Day " + (i + 1)).slice(0, 20), day: wd, items: cleanItems(d.items) });
+        });
+      } else {
+        SPLIT_DEFAULT.forEach(function (d) { parts.push({ name: d[0], day: d[1], items: [] }); });
+      }
+      sp.parts = parts;
     }
-    sp.days = days;
+    delete sp.days; delete sp.anchor; delete sp.idx;
+    sp.parts = sp.parts.filter(function (p) { return p && typeof p === "object"; }).map(function (p) {
+      var day = typeof p.day === "number" && p.day >= -1 && p.day <= 6 && p.day % 1 === 0 ? p.day : -1;
+      return {
+        name: typeof p.name === "string" && p.name.trim() ? p.name.trim().slice(0, 20) : "Workout",
+        day: day,
+        items: cleanItems(p.items)
+      };
+    });
     return sp;
   }
-  function splitIdx(date) {
-    var sp = ensureSplit();
-    var diff = Math.round(dayNum(date) - dayNum(sp.anchor));
-    return (((sp.idx + diff) % 7) + 7) % 7;
-  }
-  function planFor(date) {
-    return ensureSplit().days[splitIdx(date)];
-  }
-  function setToday(idx) {
-    var sp = ensureSplit();
-    sp.anchor = todayKey();
-    sp.idx = idx;
-    save();
+  function partsFor(date) {
+    var wd = weekdayOf(date);
+    return ensureSplit().parts.filter(function (p) { return p.day === wd; });
   }
 
   function suggest(muscle, ex, date) {
@@ -448,7 +453,9 @@
   function planItemRow(date, it, withBtn) {
     var r = el("div", "m-plan-row");
     var n = loggedSets(date, it);
-    r.appendChild(el("span", "m-plan-ck" + (n ? " on" : ""), n ? "✓" : "○"));
+    var ck = el("span", "m-plan-ck" + (n ? " on" : ""));
+    ck.setAttribute("aria-label", n ? "Logged" : "Not logged");
+    r.appendChild(ck);
     var mid = el("div", "m-plan-mid");
     mid.appendChild(el("b", "", it.exercise));
     var sg = suggest(it.muscle, it.exercise, date);
@@ -460,83 +467,104 @@
     return r;
   }
   function planCard(date, isToday) {
-    var day = planFor(date);
+    var parts = partsFor(date);
+    var items = [];
+    parts.forEach(function (p) {
+      p.items.forEach(function (it) {
+        if (!items.some(function (x) { return x.muscle === it.muscle && x.exercise === it.exercise; })) items.push(it);
+      });
+    });
     var c = el("div", "card m-plan");
     var h = el("div", "m-plan-h");
     var t = el("div");
     t.appendChild(el("div", "lbl", isToday ? "Today's plan" : "Planned for this day"));
-    t.appendChild(el("div", "m-plan-name", day.rest ? day.name + " · Rest day" : day.name));
+    t.appendChild(el("div", "m-plan-name", parts.length ? parts.map(function (p) { return p.name; }).join(" + ") : "Rest day"));
     h.appendChild(t);
-    h.appendChild(btn("Edit split", "btn sm", openSplit));
+    var bt = el("div", "m-plan-btns");
+    if (isToday) bt.appendChild(btn("Open", "btn sm", function () { ui.sel = date; render(); }));
+    bt.appendChild(btn("Edit split", "btn sm", openSplit));
+    h.appendChild(bt);
     c.appendChild(h);
-    if (day.rest) {
-      c.appendChild(el("p", "m-muted", "Recover today. You can still log sets if you train anyway."));
-    } else if (!day.items.length) {
-      c.appendChild(el("p", "m-muted", "No exercises planned yet. Tap Edit split to add some."));
+    if (!parts.length) {
+      c.appendChild(el("p", "m-muted", "Nothing scheduled. You can still log sets if you train anyway."));
+    } else if (!items.length) {
+      c.appendChild(el("p", "m-muted", "No exercises added yet. Tap Edit split to add some."));
     } else {
-      day.items.forEach(function (it) { c.appendChild(planItemRow(date, it, true)); });
-    }
-    if (isToday) {
-      c.appendChild(btn("Open today", "btn", function () { ui.sel = date; render(); }));
+      items.forEach(function (it) { c.appendChild(planItemRow(date, it, true)); });
     }
     return c;
   }
   function splitDlgBody(b) {
     var sp = ensureSplit();
-    var cur = splitIdx(todayKey());
     if (dl.step === "split") {
-      var top = el("div", "m-form");
-      var lab = el("label");
-      lab.appendChild(el("span", "lbl", "Today is"));
-      var sel = el("select");
-      sp.days.forEach(function (d, i) {
-        var o = el("option", "", "Day " + (i + 1) + " · " + d.name);
-        o.value = String(i);
-        if (i === cur) o.selected = true;
-        sel.appendChild(o);
-      });
-      sel.addEventListener("change", function () { setToday(+sel.value); renderDlg(); render(); });
-      lab.appendChild(sel);
-      top.appendChild(lab);
-      b.appendChild(top);
-      b.appendChild(el("p", "m-muted", "A 7-day cycle that repeats. Rest days count as days."));
-      sp.days.forEach(function (d, i) {
-        var box = el("div", "m-sday" + (i === cur ? " now" : ""));
-        var row = el("div", "m-sday-h");
-        row.appendChild(el("span", "lbl", "Day " + (i + 1)));
+      var wk = el("div", "m-week");
+      var fillWeek = function () {
+        wk.innerHTML = "";
+        var todayWd = new Date().getDay();
+        WEEK_ORDER.forEach(function (wd) {
+          var here = sp.parts.filter(function (p) { return p.day === wd; });
+          var cell = el("div", "m-wk" + (wd === todayWd ? " today" : "") + (here.length ? "" : " rest"));
+          cell.appendChild(el("small", "", WD[wd]));
+          cell.appendChild(el("span", "", here.length ? here.map(function (p) { return p.name; }).join("+") : "Rest"));
+          wk.appendChild(cell);
+        });
+      };
+      fillWeek();
+      b.appendChild(wk);
+      sp.parts.forEach(function (p, i) {
+        var box = el("div", "m-part");
+        var row = el("div", "m-part-h");
         var inp = el("input");
         inp.type = "text";
         inp.maxLength = 20;
-        inp.value = d.name;
-        inp.addEventListener("change", function () {
-          d.name = inp.value.trim().slice(0, 20) || SPLIT_DEFAULT[i];
+        inp.value = p.name;
+        inp.setAttribute("aria-label", "Part name");
+        inp.addEventListener("input", function () {
+          p.name = inp.value.trim().slice(0, 20) || "Workout";
           save();
-          renderDlg();
-          render();
+          fillWeek();
         });
+        inp.addEventListener("change", function () { render(); });
         row.appendChild(inp);
-        var rl = el("label", "m-rest");
-        var cb = el("input");
-        cb.type = "checkbox";
-        cb.checked = d.rest;
-        cb.addEventListener("change", function () { d.rest = cb.checked; save(); renderDlg(); render(); });
-        rl.appendChild(cb);
-        rl.appendChild(el("span", "", "Rest"));
-        row.appendChild(rl);
+        var sel = el("select");
+        sel.setAttribute("aria-label", "Day of the week");
+        var none = el("option", "", "No day");
+        none.value = "-1";
+        sel.appendChild(none);
+        WEEK_ORDER.forEach(function (wd) {
+          var o = el("option", "", WD[wd]);
+          o.value = String(wd);
+          sel.appendChild(o);
+        });
+        sel.value = String(p.day);
+        sel.addEventListener("change", function () { p.day = +sel.value; save(); renderDlg(); render(); });
+        row.appendChild(sel);
+        var rm = btn("✕", "m-x", function () {
+          if (confirm("Remove " + p.name + " from your split?")) { sp.parts.splice(i, 1); save(); renderDlg(); render(); }
+        });
+        rm.setAttribute("aria-label", "Remove " + p.name);
+        row.appendChild(rm);
         box.appendChild(row);
-        if (!d.rest) {
-          d.items.forEach(function (it, k) {
-            var ir = el("div", "m-row");
-            ir.appendChild(el("span", "m-sitem", it.exercise + " · " + it.muscle));
-            var x = btn("✕", "m-x", function () { d.items.splice(k, 1); save(); renderDlg(); render(); });
-            x.setAttribute("aria-label", "Remove " + it.exercise);
-            ir.appendChild(x);
-            box.appendChild(ir);
-          });
-          box.appendChild(btn("+ Exercise", "btn sm", function () { dl.pd = i; dl.step = "pmuscle"; renderDlg(); }));
-        }
+        p.items.forEach(function (it, k) {
+          var ir = el("div", "m-row m-sline");
+          var nm = el("span", "m-sitem", it.exercise);
+          nm.appendChild(el("small", "", it.muscle));
+          ir.appendChild(nm);
+          var x = btn("✕", "m-x", function () { p.items.splice(k, 1); save(); renderDlg(); render(); });
+          x.setAttribute("aria-label", "Remove " + it.exercise);
+          ir.appendChild(x);
+          box.appendChild(ir);
+        });
+        box.appendChild(btn("+ Exercise", "btn sm", function () { dl.pd = i; dl.step = "pmuscle"; renderDlg(); }));
         b.appendChild(box);
       });
+      var addPart = btn("+ Add part", "btn m-add-part", function () {
+        sp.parts.push({ name: "New part", day: -1, items: [] });
+        save();
+        renderDlg();
+      });
+      b.appendChild(addPart);
+      b.appendChild(el("p", "m-muted", "Pick a weekday for each part. Days with no part are rest days."));
     } else if (dl.step === "pmuscle") {
       var ms = muscles();
       if (!ms.length) b.appendChild(el("p", "m-muted", "No muscles yet. Add one below."));
@@ -558,14 +586,16 @@
       var exs = exercises(dl.muscle);
       if (!exs.length) b.appendChild(el("p", "m-muted", "No exercises yet. Add one below."));
       var xl = el("div", "m-list");
-      function addToPlan(name) {
-        var day = sp.days[dl.pd];
-        var dup = day.items.some(function (it) { return it.muscle === dl.muscle && it.exercise === name; });
-        if (!dup) { day.items.push({ muscle: dl.muscle, exercise: name }); save(); }
+      var addToPlan = function (name) {
+        var part = sp.parts[dl.pd];
+        if (part) {
+          var dup = part.items.some(function (it) { return it.muscle === dl.muscle && it.exercise === name; });
+          if (!dup) { part.items.push({ muscle: dl.muscle, exercise: name }); save(); }
+        }
         dl.step = "split";
         renderDlg();
         render();
-      }
+      };
       exs.forEach(function (x) {
         var r = el("div", "m-row");
         r.appendChild(btn(x, "item", function () { addToPlan(x); }));
