@@ -203,6 +203,7 @@
   var moneyWallet = "all";
   var mgmtTab = "";
   var hbAdd = null;
+  var hbEdit = null;
   window.SystemUI = { toast: function (m) { toast(m); }, sfx: function (n) { sfx(n); } };
   var tagFilter = null;
   var questTab = "all";
@@ -679,16 +680,41 @@
     return HABIT_QUOTA - habitProg();
   }
 
-  function addHabit(slot, text) {
+  function addHabit(slot, text, subsText) {
     var t = String(text || "").trim().slice(0, 60);
     if (!t) return false;
     if (S.habits.length >= HABIT_MAX) {
       toast("[ERROR] You can keep up to " + HABIT_MAX + " habits");
       return false;
     }
-    S.habits.push({ id: S.nextHb++, t: t, slot: slot });
+    S.habits.push({ id: S.nextHb++, t: t, slot: slot, subs: parseSteps(subsText || "", []), subDay: today() });
     save();
     return true;
+  }
+
+  function editHabit(id, text, subsText) {
+    var h = findHabit(id);
+    var t = String(text || "").trim().slice(0, 60);
+    if (!h || !t) return false;
+    h.t = t;
+    h.subs = parseSteps(subsText || "", h.subs);
+    h.subDay = today();
+    save();
+    return true;
+  }
+
+  function resetHabitSubs() {
+    var d = today();
+    var changed = false;
+    S.habits.forEach(function (h) {
+      if (!h.subs.length || h.subDay === d) return;
+      h.subs.forEach(function (s) {
+        s.done = false;
+      });
+      h.subDay = d;
+      changed = true;
+    });
+    if (changed) save();
   }
 
   function removeHabit(id) {
@@ -750,6 +776,56 @@
     return done;
   }
 
+  function habitFormHtml(slot, h) {
+    var label = HSLOTS.filter(function (z) {
+      return z[0] === slot;
+    })[0][1].toLowerCase();
+
+    return (
+      '<div class="hb-form">' +
+        '<label><span class="lbl">' + (h ? "Edit habit" : "New " + label + " habit") + "</span>" +
+        '<input id="hbIn" type="text" maxlength="60" placeholder="Main habit, e.g. Morning routine" value="' + (h ? esc(h.t) : "") + '"></label>' +
+        '<label><span class="lbl">Subtasks (optional, one per line)</span>' +
+        '<textarea id="hbSubs" rows="3" placeholder="Brush teeth&#10;Drink water">' + (h ? esc(h.subs.map(function (s) { return s.t; }).join("\n")) : "") + "</textarea></label>" +
+        '<div class="row">' +
+          '<button class="btn" data-hbsave="' + slot + '"' + (h ? ' data-hbid="' + h.id + '"' : "") + ">Save</button>" +
+          '<button class="btn" data-hbcancel="1">Cancel</button>' +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function habitItemHtml(h) {
+    if (hbEdit === h.id) return '<div class="hb-item">' + habitFormHtml(h.slot, h) + "</div>";
+
+    var on = habitEntry(today(), h.id) >= 0;
+    var html =
+      '<div class="hb-item' + (on ? " on" : "") + '">' +
+        '<div class="hb-row">' +
+          '<button class="hb-main" data-hbtoggle="' + h.id + '" aria-pressed="' + on + '">' +
+            '<span class="hb-ck"></span><span class="hb-t">' + esc(h.t) + "</span>" +
+          "</button>" +
+          '<button class="m-x hb-edit" data-hbedit="' + h.id + '" aria-label="Edit ' + esc(h.t) + '">✎</button>' +
+          '<button class="m-x" data-hbdel="' + h.id + '" aria-label="Remove ' + esc(h.t) + '">✕</button>' +
+        "</div>";
+
+    if (h.subs.length) {
+      var n = h.subs.filter(function (s) {
+        return s.done;
+      }).length;
+      html += '<div class="hb-subs"><small class="mono">' + n + " / " + h.subs.length + " subtasks</small>";
+      h.subs.forEach(function (s, i) {
+        html +=
+          '<label class="' + (s.done ? "on" : "") + '">' +
+            '<input type="checkbox" data-hbsub="' + h.id + ":" + i + '"' + (s.done ? " checked" : "") + "> " + esc(s.t) +
+          "</label>";
+      });
+      html += "</div>";
+    }
+
+    return html + "</div>";
+  }
+
   function habitsHtml() {
     var prog = habitProg();
     var full = armyFull();
@@ -761,7 +837,8 @@
         "</div>" +
         '<span class="gbar"><i style="width: ' + (full ? 100 : Math.round((prog / HABIT_QUOTA) * 100)) + '%"></i></span>' +
         '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
-          "Habits give no EXP. Every " + HABIT_QUOTA + " habits you finish raise one shadow soldier. Today: " + habitsToday() + " / " + S.habits.length + " done." +
+          "Habits give no EXP. Every " + HABIT_QUOTA + " habits you finish raise one shadow soldier. Today: " + habitsToday() + " / " + S.habits.length + " done. " +
+          "Tick a habit to finish it, or tick all of its subtasks and it finishes itself." +
         "</p>" +
       "</div>";
 
@@ -781,29 +858,14 @@
             '<button class="btn sm hb-plus" data-hbadd="' + sl[0] + '" aria-label="Add ' + sl[1].toLowerCase() + ' habit">+</button>' +
           "</div>";
 
-      if (hbAdd === sl[0]) {
-        html +=
-          '<div class="m-form hb-form">' +
-            '<label><span class="lbl">New ' + sl[1].toLowerCase() + " habit</span>" +
-            '<input id="hbIn" type="text" maxlength="60" placeholder="e.g. Drink water"></label>' +
-            '<button class="btn" data-hbsave="' + sl[0] + '">Add</button>' +
-            '<button class="btn" data-hbcancel="1">Cancel</button>' +
-          "</div>";
-      }
+      if (hbAdd === sl[0]) html += habitFormHtml(sl[0], null);
 
       if (!list.length && hbAdd !== sl[0]) {
         html += '<p class="m-muted" style="margin: 8px 0 0">No habits yet. Tap + to add one.</p>';
       }
 
       list.forEach(function (h) {
-        var on = habitEntry(today(), h.id) >= 0;
-        html +=
-          '<div class="hb-row' + (on ? " on" : "") + '">' +
-            '<button class="hb-main" data-hbtoggle="' + h.id + '" aria-pressed="' + on + '">' +
-              '<span class="hb-ck"></span><span class="hb-t">' + esc(h.t) + "</span>" +
-            "</button>" +
-            '<button class="m-x" data-hbdel="' + h.id + '" aria-label="Remove ' + esc(h.t) + '">✕</button>' +
-          "</div>";
+        html += habitItemHtml(h);
       });
 
       html += "</div>";
@@ -1923,11 +1985,21 @@
       .slice(0, HABIT_MAX)
       .map(function (x) {
         if (x.id > maxHb) maxHb = x.id;
-        return {
+        var hb = {
           id: x.id,
           t: x.t.trim().slice(0, 60),
-          slot: HSLOTS.some(function (z) { return z[0] === x.slot; }) ? x.slot : "morning"
+          slot: HSLOTS.some(function (z) { return z[0] === x.slot; }) ? x.slot : "morning",
+          subs: (Array.isArray(x.subs) ? x.subs : [])
+            .slice(0, 20)
+            .map(function (st) {
+              return { t: String((st && st.t) || "").slice(0, 80), done: !!(st && st.done) };
+            })
+            .filter(function (st) {
+              return st.t;
+            })
         };
+        if (/^\d{4}-\d{2}-\d{2}$/.test(x.subDay || "")) hb.subDay = x.subDay;
+        return hb;
       });
     s.nextHb = typeof s.nextHb === "number" && s.nextHb > maxHb ? Math.floor(s.nextHb) : maxHb + 1;
 
@@ -6371,6 +6443,7 @@
   function render() {
     rollDay();
     resetRecurring();
+    resetHabitSubs();
     checkOverdue();
     evaluateBoss();
     ensureTrial();
@@ -6446,14 +6519,14 @@
 
     onEach(v, "[data-mgopen]", function (b) {
       mgmtTab = b.dataset.mgopen;
-      hbAdd = null;
+      hbAdd = hbEdit = null;
       sfx("tick");
       render();
     });
 
     onEach(v, "[data-mgback]", function () {
       mgmtTab = "";
-      hbAdd = null;
+      hbAdd = hbEdit = null;
       sfx("tick");
       if (location.hash === "#money") location.hash = "#management";
       else render();
@@ -6473,31 +6546,54 @@
 
     onEach(v, "[data-hbadd]", function (b) {
       hbAdd = hbAdd === b.dataset.hbadd ? null : b.dataset.hbadd;
+      hbEdit = null;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-hbedit]", function (b) {
+      hbAdd = null;
+      hbEdit = +b.dataset.hbedit;
       sfx("tick");
       render();
     });
 
     onEach(v, "[data-hbcancel]", function () {
-      hbAdd = null;
+      hbAdd = hbEdit = null;
       render();
     });
 
-    function saveHabit(slot) {
+    onEach(v, "[data-hbsave]", function (b) {
       var inp = $("hbIn");
       if (!inp) return;
       if (!inp.value.trim()) {
         inp.focus();
         return;
       }
-      if (addHabit(slot, inp.value)) {
-        hbAdd = null;
+      var id = b.dataset.hbid ? +b.dataset.hbid : 0;
+      var ok = id ? editHabit(id, inp.value, $("hbSubs").value) : addHabit(b.dataset.hbsave, inp.value, $("hbSubs").value);
+      if (ok) {
+        hbAdd = hbEdit = null;
         sfx("tick");
         render();
       }
-    }
+    });
 
-    onEach(v, "[data-hbsave]", function (b) {
-      saveHabit(b.dataset.hbsave);
+    v.querySelectorAll("[data-hbsub]").forEach(function (c) {
+      c.onchange = function () {
+        var p = c.dataset.hbsub.split(":");
+        var h = findHabit(+p[0]);
+        if (!h || !h.subs[+p[1]]) return;
+        h.subs[+p[1]].done = c.checked;
+        h.subDay = today();
+        sfx("step");
+        if (c.checked && h.subs.every(function (s) { return s.done; }) && habitEntry(today(), h.id) < 0) {
+          toggleHabit(h.id);
+          return;
+        }
+        save();
+        render();
+      };
     });
 
     var hbIn = $("hbIn");
@@ -6506,9 +6602,10 @@
       hbIn.onkeydown = function (ev) {
         if (ev.key === "Enter") {
           ev.preventDefault();
-          saveHabit(hbAdd);
+          var sv = v.querySelector("[data-hbsave]");
+          if (sv) sv.click();
         } else if (ev.key === "Escape") {
-          hbAdd = null;
+          hbAdd = hbEdit = null;
           render();
         }
       };
@@ -7312,7 +7409,7 @@
     var a = ev.target.closest ? ev.target.closest("a") : null;
     if (!a || a.getAttribute("href") !== "#management") return;
     mgmtTab = "";
-    hbAdd = null;
+    hbAdd = hbEdit = null;
     if (location.hash === "#management") render();
   });
 
@@ -7322,7 +7419,7 @@
     var nowHash = (location.hash || "#dashboard").slice(1);
     if (nowHash === "management" && lastPageHash !== "management" && lastPageHash !== "money") {
       mgmtTab = "";
-      hbAdd = null;
+      hbAdd = hbEdit = null;
     }
     lastPageHash = nowHash;
     render();
