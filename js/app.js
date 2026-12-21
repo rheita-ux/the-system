@@ -64,6 +64,8 @@
   var SOLDIER_MAX = 200;
   var HABIT_QUOTA = 50;
   var HABIT_MAX = 60;
+  var HB_DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var HB_ORDER = [1, 2, 3, 4, 5, 6, 0];
   var HSLOTS = [["morning", "Morning"], ["afternoon", "Afternoon"], ["evening", "Evening"]];
   var SOLDIER_PAGE = 60;
   var ELITE_EVERY = 25;
@@ -204,6 +206,12 @@
   var mgmtTab = "";
   var hbAdd = null;
   var hbEdit = null;
+  var hbSlot = null;
+  var hbSel = null;
+  var hbMonth = null;
+  function hbHome() {
+    hbAdd = hbEdit = hbSlot = hbSel = hbMonth = null;
+  }
   window.SystemUI = { toast: function (m) { toast(m); }, sfx: function (n) { sfx(n); } };
   var tagFilter = null;
   var questTab = "all";
@@ -680,23 +688,82 @@
     return HABIT_QUOTA - habitProg();
   }
 
-  function addHabit(slot, text, subsText) {
+  function dowOf(date) {
+    var p = date.split("-");
+    return new Date(+p[0], +p[1] - 1, +p[2]).getDay();
+  }
+
+  function dayLabel(date, opts) {
+    var p = date.split("-");
+    return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(undefined, opts);
+  }
+
+  function sortDays(list) {
+    var seen = {};
+    return list
+      .filter(function (d) {
+        if (typeof d !== "number" || d < 0 || d > 6 || d % 1 || seen[d]) return false;
+        seen[d] = true;
+        return true;
+      })
+      .sort(function (a, b) {
+        return HB_ORDER.indexOf(a) - HB_ORDER.indexOf(b);
+      });
+  }
+
+  function scheduledOn(h, date) {
+    if (habitEntry(date, h.id) >= 0) return true;
+    if (h.at && date < h.at) return false;
+    return h.freq !== "weekly" || h.days.indexOf(dowOf(date)) >= 0;
+  }
+
+  function habitsOn(date, slot) {
+    return S.habits.filter(function (h) {
+      return (!slot || h.slot === slot) && scheduledOn(h, date);
+    });
+  }
+
+  function habitsToday() {
+    var t = today();
+    return habitsOn(t).filter(function (h) {
+      return habitEntry(t, h.id) >= 0;
+    }).length;
+  }
+
+  function habitMeta(h) {
+    return h.freq === "weekly" ? "Weekly · " + h.days.map(function (d) { return HB_DOW[d]; }).join(", ") : "";
+  }
+
+  function addHabit(slot, text, subsText, freq, days) {
     var t = String(text || "").trim().slice(0, 60);
     if (!t) return false;
     if (S.habits.length >= HABIT_MAX) {
       toast("[ERROR] You can keep up to " + HABIT_MAX + " habits");
       return false;
     }
-    S.habits.push({ id: S.nextHb++, t: t, slot: slot, subs: parseSteps(subsText || "", []), subDay: today() });
+    var dl = freq === "weekly" ? sortDays(days || []) : [];
+    S.habits.push({
+      id: S.nextHb++,
+      t: t,
+      slot: slot,
+      freq: dl.length ? "weekly" : "daily",
+      days: dl,
+      at: today(),
+      subs: parseSteps(subsText || "", []),
+      subDay: today()
+    });
     save();
     return true;
   }
 
-  function editHabit(id, text, subsText) {
+  function editHabit(id, text, subsText, freq, days) {
     var h = findHabit(id);
     var t = String(text || "").trim().slice(0, 60);
     if (!h || !t) return false;
+    var dl = freq === "weekly" ? sortDays(days || []) : [];
     h.t = t;
+    h.freq = dl.length ? "weekly" : "daily";
+    h.days = dl;
     h.subs = parseSteps(subsText || "", h.subs);
     h.subDay = today();
     save();
@@ -724,10 +791,10 @@
     save();
   }
 
-  function toggleHabit(id) {
+  function toggleHabit(id, date) {
     var h = findHabit(id);
-    if (!h) return;
-    var d = today();
+    var d = date || today();
+    if (!h || d > today()) return;
     var at = habitEntry(d, id);
 
     if (at < 0) {
@@ -768,23 +835,28 @@
     render();
   }
 
-  function habitsToday() {
-    var done = 0;
-    S.habits.forEach(function (h) {
-      if (habitEntry(today(), h.id) >= 0) done++;
-    });
-    return done;
-  }
-
   function habitFormHtml(slot, h) {
     var label = HSLOTS.filter(function (z) {
       return z[0] === slot;
     })[0][1].toLowerCase();
+    var weekly = !!h && h.freq === "weekly";
+    var chips = HB_ORDER.map(function (d) {
+      return (
+        '<label><input type="checkbox" value="' + d + '"' + (weekly && h.days.indexOf(d) >= 0 ? " checked" : "") + "> " + HB_DOW[d] + "</label>"
+      );
+    }).join("");
 
     return (
       '<div class="hb-form">' +
         '<label><span class="lbl">' + (h ? "Edit habit" : "New " + label + " habit") + "</span>" +
         '<input id="hbIn" type="text" maxlength="60" placeholder="Main habit, e.g. Morning routine" value="' + (h ? esc(h.t) : "") + '"></label>' +
+        '<div class="hb-fq"><span class="lbl">How often</span>' +
+          '<div class="hb-freq">' +
+            '<label><input type="radio" name="hbf" value="daily"' + (weekly ? "" : " checked") + "> Daily</label>" +
+            '<label><input type="radio" name="hbf" value="weekly"' + (weekly ? " checked" : "") + "> Weekly</label>" +
+          "</div>" +
+          '<div class="wdays hb-days"' + (weekly ? "" : " hidden") + ">" + chips + "</div>" +
+        "</div>" +
         '<label><span class="lbl">Subtasks (optional, one per line)</span>' +
         '<textarea id="hbSubs" rows="3" placeholder="Brush teeth&#10;Drink water">' + (h ? esc(h.subs.map(function (s) { return s.t; }).join("\n")) : "") + "</textarea></label>" +
         '<div class="row">' +
@@ -795,30 +867,33 @@
     );
   }
 
-  function habitItemHtml(h) {
+  function habitItemHtml(h, date, off) {
     if (hbEdit === h.id) return '<div class="hb-item">' + habitFormHtml(h.slot, h) + "</div>";
 
-    var on = habitEntry(today(), h.id) >= 0;
+    var on = habitEntry(date, h.id) >= 0;
+    var live = !off && date <= today();
+    var meta = habitMeta(h);
     var html =
-      '<div class="hb-item' + (on ? " on" : "") + '">' +
+      '<div class="hb-item' + (on ? " on" : "") + (off ? " off" : "") + '">' +
         '<div class="hb-row">' +
-          '<button class="hb-main" data-hbtoggle="' + h.id + '" aria-pressed="' + on + '">' +
-            '<span class="hb-ck"></span><span class="hb-t">' + esc(h.t) + "</span>" +
+          '<button class="hb-main" data-hbtoggle="' + h.id + '" data-hbd="' + date + '" aria-pressed="' + on + '"' + (live ? "" : " disabled") + ">" +
+            '<span class="hb-ck"></span>' +
+            '<span class="hb-tx"><span class="hb-t">' + esc(h.t) + "</span>" + (meta ? '<small class="hb-meta">' + meta + "</small>" : "") + "</span>" +
           "</button>" +
           '<button class="m-x hb-edit" data-hbedit="' + h.id + '" aria-label="Edit ' + esc(h.t) + '">✎</button>' +
           '<button class="m-x" data-hbdel="' + h.id + '" aria-label="Remove ' + esc(h.t) + '">✕</button>' +
         "</div>";
 
     if (h.subs.length) {
+      var check = date === today() && !off;
       var n = h.subs.filter(function (s) {
         return s.done;
       }).length;
-      html += '<div class="hb-subs"><small class="mono">' + n + " / " + h.subs.length + " subtasks</small>";
+      html += '<div class="hb-subs"><small class="mono">' + (check ? n + " / " : "") + h.subs.length + " subtasks</small>";
       h.subs.forEach(function (s, i) {
-        html +=
-          '<label class="' + (s.done ? "on" : "") + '">' +
-            '<input type="checkbox" data-hbsub="' + h.id + ":" + i + '"' + (s.done ? " checked" : "") + "> " + esc(s.t) +
-          "</label>";
+        html += check
+          ? '<label class="' + (s.done ? "on" : "") + '"><input type="checkbox" data-hbsub="' + h.id + ":" + i + '"' + (s.done ? " checked" : "") + "> " + esc(s.t) + "</label>"
+          : '<span class="hb-bul">• ' + esc(s.t) + "</span>";
       });
       html += "</div>";
     }
@@ -826,7 +901,87 @@
     return html + "</div>";
   }
 
+  function habitCalHtml(date) {
+    var t = new Date();
+    var m = hbMonth || { y: t.getFullYear(), m: t.getMonth() };
+    var first = new Date(m.y, m.m, 1).getDay();
+    var days = new Date(m.y, m.m + 1, 0).getDate();
+    var tk = today();
+    var cells = HB_DOW.map(function (w) {
+      return '<div class="m-wd">' + w + "</div>";
+    }).join("");
+
+    for (var i = 0; i < first; i++) cells += '<div class="m-day blank"></div>';
+
+    for (var d = 1; d <= days; d++) {
+      var key = m.y + "-" + (m.m < 9 ? "0" : "") + (m.m + 1) + "-" + (d < 10 ? "0" : "") + d;
+      var sch = habitsOn(key);
+      var done = sch.filter(function (h) {
+        return habitEntry(key, h.id) >= 0;
+      }).length;
+      var cls = "m-day" + (sch.length ? (done === sch.length ? " hb-full" : done ? " hb-part" : " hb-pend") : "") + (key === tk ? " today" : "") + (key === date ? " hb-sel" : "");
+      cells +=
+        '<button class="' + cls + '" data-hbday="' + key + '" aria-label="' + key + (sch.length ? ", " + done + " of " + sch.length + " habits done" : "") + '">' + d + "</button>";
+    }
+
+    return (
+      '<div class="card">' +
+        '<div class="m-head">' +
+          '<button class="btn sm" data-hbmo="-1" aria-label="Previous month">‹</button>' +
+          "<h2>" + new Date(m.y, m.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" }) + "</h2>" +
+          '<button class="btn sm" data-hbmo="0">Today</button>' +
+          '<button class="btn sm" data-hbmo="1" aria-label="Next month">›</button>' +
+        "</div>" +
+        '<div class="m-cal hb-cal">' + cells + "</div>" +
+        '<p class="m-muted">Glowing = every habit done that day. Dim = some done. Dotted = scheduled but not done yet. Tap a date, then open a block below.</p>' +
+      "</div>"
+    );
+  }
+
+  function habitSlotHtml(date) {
+    var slot = HSLOTS.filter(function (z) {
+      return z[0] === hbSlot;
+    })[0];
+    var due = habitsOn(date, slot[0]);
+    var others = S.habits.filter(function (h) {
+      return h.slot === slot[0] && due.indexOf(h) < 0;
+    });
+    var isToday = date === today();
+    var html =
+      '<div class="m-head">' +
+        '<button class="btn sm" data-hbslotback="1">‹ Calendar</button>' +
+        "<h2>" + slot[1] + "</h2>" +
+        '<button class="btn sm hb-plus" data-hbadd="' + slot[0] + '" aria-label="Add ' + slot[1].toLowerCase() + ' habit">+</button>' +
+      "</div>" +
+      '<p class="m-muted" style="margin-top: -4px">' + dayLabel(date, { weekday: "long", month: "long", day: "numeric" }) +
+        (isToday ? " · Today" : date > today() ? " · Upcoming, view only" : "") + "</p>";
+
+    html += '<div class="card">';
+    if (hbAdd === slot[0]) html += habitFormHtml(slot[0], null);
+    if (!due.length && hbAdd !== slot[0]) html += '<p class="m-muted" style="margin: 0">Nothing scheduled for this day. Tap + to add a habit.</p>';
+    due.forEach(function (h) {
+      html += habitItemHtml(h, date, false);
+    });
+    html += "</div>";
+
+    if (others.length) {
+      html +=
+        '<details class="fold" data-fold="hb-others"' + (foldOpen["hb-others"] || others.some(function (h) { return h.id === hbEdit; }) ? " open" : "") + ">" +
+          "<summary>Not scheduled this day (" + others.length + ")</summary>" +
+          '<div class="card">';
+      others.forEach(function (h) {
+        html += habitItemHtml(h, date, true);
+      });
+      html += "</div></details>";
+    }
+
+    return html;
+  }
+
   function habitsHtml() {
+    var date = hbSel || today();
+    if (hbSlot) return habitSlotHtml(date);
+
     var prog = habitProg();
     var full = armyFull();
     var html =
@@ -837,50 +992,38 @@
         "</div>" +
         '<span class="gbar"><i style="width: ' + (full ? 100 : Math.round((prog / HABIT_QUOTA) * 100)) + '%"></i></span>' +
         '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
-          "Habits give no EXP. Every " + HABIT_QUOTA + " habits you finish raise one shadow soldier. Today: " + habitsToday() + " / " + S.habits.length + " done. " +
-          "Tick a habit to finish it, or tick all of its subtasks and it finishes itself." +
+          "Habits give no EXP. Every " + HABIT_QUOTA + " habits you finish raise one shadow soldier. Today: " + habitsToday() + " / " + habitsOn(today()).length + " done." +
         "</p>" +
-      "</div>";
+      "</div>" +
+      habitCalHtml(date) +
+      '<div class="lbl" style="margin: 4px 2px 10px">' + dayLabel(date, { weekday: "long", month: "long", day: "numeric" }) + (date === today() ? " · Today" : "") + "</div>" +
+      '<div class="hb-slots">';
 
     HSLOTS.forEach(function (sl) {
-      var list = S.habits.filter(function (h) {
-        return h.slot === sl[0];
-      });
+      var list = habitsOn(date, sl[0]);
       var n = list.filter(function (h) {
-        return habitEntry(today(), h.id) >= 0;
+        return habitEntry(date, h.id) >= 0;
       }).length;
-
       html +=
-        '<div class="card">' +
-          '<div class="hb-head">' +
-            '<span class="hb-slot">' + sl[1] + "</span>" +
-            '<span class="mono m-muted">' + n + " / " + list.length + "</span>" +
-            '<button class="btn sm hb-plus" data-hbadd="' + sl[0] + '" aria-label="Add ' + sl[1].toLowerCase() + ' habit">+</button>' +
-          "</div>";
-
-      if (hbAdd === sl[0]) html += habitFormHtml(sl[0], null);
-
-      if (!list.length && hbAdd !== sl[0]) {
-        html += '<p class="m-muted" style="margin: 8px 0 0">No habits yet. Tap + to add one.</p>';
-      }
-
-      list.forEach(function (h) {
-        html += habitItemHtml(h);
-      });
-
-      html += "</div>";
+        '<div class="hb-slotrow">' +
+          '<button class="hb-slotbtn" data-hbslot="' + sl[0] + '">' +
+            '<span class="mg-t">' + sl[1] + "</span>" +
+            '<span class="mono m-muted">' + (list.length ? n + " / " + list.length + " done" : "No habits") + "</span>" +
+          "</button>" +
+          '<button class="btn hb-plus" data-hbslotadd="' + sl[0] + '" aria-label="Add ' + sl[1].toLowerCase() + ' habit">+</button>' +
+        "</div>";
     });
 
-    return html;
+    return html + "</div>";
   }
 
   function mgmtMenuHtml() {
-    var total = S.habits.length;
+    var total = habitsOn(today()).length;
     var blocks = [
       ["workout", "Workout", "Calendar, split plan and sets", ""],
       ["muscles", "Muscles", "Rank and level for each muscle", ""],
       ["money", "Money", "Wallets, budget and spending", ""],
-      ["habits", "Habits", "Morning, afternoon and evening", total ? habitsToday() + " / " + total + " today" : ""]
+      ["habits", "Habits", "Calendar, morning, afternoon and evening", total ? habitsToday() + " / " + total + " today" : ""]
     ];
     return (
       '<div class="mg-grid">' +
@@ -1999,11 +2142,15 @@
             })
         };
         if (/^\d{4}-\d{2}-\d{2}$/.test(x.subDay || "")) hb.subDay = x.subDay;
+        var wk = sortDays(Array.isArray(x.days) ? x.days : []);
+        hb.freq = x.freq === "weekly" && wk.length ? "weekly" : "daily";
+        hb.days = hb.freq === "weekly" ? wk : [];
+        hb.at = /^\d{4}-\d{2}-\d{2}$/.test(x.at || "") ? x.at : today();
         return hb;
       });
     s.nextHb = typeof s.nextHb === "number" && s.nextHb > maxHb ? Math.floor(s.nextHb) : maxHb + 1;
 
-    var cut = new Date(Date.now() - 60 * 86400000);
+    var cut = new Date(Date.now() - 400 * 86400000);
     var cutKey = cut.getFullYear() + "-" + (cut.getMonth() < 9 ? "0" : "") + (cut.getMonth() + 1) + "-" + (cut.getDate() < 10 ? "0" : "") + cut.getDate();
     var hd = {};
     if (s.hDone && typeof s.hDone === "object" && !Array.isArray(s.hDone)) {
@@ -4936,6 +5083,7 @@
         mgmtTab === "muscles" ? '<div id="mu"></div>' :
         mgmtTab === "habits" ? habitsHtml() :
         '<div id="wk"></div>';
+      if (mgmtTab === "habits" && hbSlot) return body;
       return (
         '<div class="m-head">' +
           '<button class="btn sm" data-mgback="1">‹ Menu</button>' +
@@ -6519,21 +6667,21 @@
 
     onEach(v, "[data-mgopen]", function (b) {
       mgmtTab = b.dataset.mgopen;
-      hbAdd = hbEdit = null;
+      hbHome();
       sfx("tick");
       render();
     });
 
     onEach(v, "[data-mgback]", function () {
       mgmtTab = "";
-      hbAdd = hbEdit = null;
+      hbHome();
       sfx("tick");
       if (location.hash === "#money") location.hash = "#management";
       else render();
     });
 
     onEach(v, "[data-hbtoggle]", function (b) {
-      toggleHabit(+b.dataset.hbtoggle);
+      toggleHabit(+b.dataset.hbtoggle, b.dataset.hbd);
     });
 
     onEach(v, "[data-hbdel]", function (b) {
@@ -6542,6 +6690,49 @@
         removeHabit(h.id);
         render();
       }
+    });
+
+    onEach(v, "[data-hbday]", function (b) {
+      hbSel = b.dataset.hbday === today() ? null : b.dataset.hbday;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-hbmo]", function (b) {
+      var t = new Date();
+      var m = hbMonth || { y: t.getFullYear(), m: t.getMonth() };
+      var step = +b.dataset.hbmo;
+      if (!step) {
+        hbMonth = null;
+        hbSel = null;
+      } else {
+        var n = new Date(m.y, m.m + step, 1);
+        hbMonth = { y: n.getFullYear(), m: n.getMonth() };
+      }
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-hbslot]", function (b) {
+      hbSlot = b.dataset.hbslot;
+      hbAdd = hbEdit = null;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-hbslotadd]", function (b) {
+      hbSlot = b.dataset.hbslotadd;
+      hbAdd = hbSlot;
+      hbEdit = null;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-hbslotback]", function () {
+      hbSlot = null;
+      hbAdd = hbEdit = null;
+      sfx("tick");
+      render();
     });
 
     onEach(v, "[data-hbadd]", function (b) {
@@ -6570,13 +6761,30 @@
         inp.focus();
         return;
       }
+      var f = v.querySelector('input[name="hbf"]:checked');
+      var freq = f ? f.value : "daily";
+      var days = Array.prototype.map.call(v.querySelectorAll(".hb-days input:checked"), function (i) {
+        return +i.value;
+      });
+      if (freq === "weekly" && !days.length) {
+        toast("[ERROR] Pick at least one day for a weekly habit");
+        return;
+      }
       var id = b.dataset.hbid ? +b.dataset.hbid : 0;
-      var ok = id ? editHabit(id, inp.value, $("hbSubs").value) : addHabit(b.dataset.hbsave, inp.value, $("hbSubs").value);
+      var ok = id ? editHabit(id, inp.value, $("hbSubs").value, freq, days) : addHabit(b.dataset.hbsave, inp.value, $("hbSubs").value, freq, days);
       if (ok) {
         hbAdd = hbEdit = null;
         sfx("tick");
         render();
       }
+    });
+
+    v.querySelectorAll('input[name="hbf"]').forEach(function (r) {
+      r.onchange = function () {
+        var on = v.querySelector('input[name="hbf"]:checked');
+        var box = v.querySelector(".hb-days");
+        if (box) box.hidden = !on || on.value !== "weekly";
+      };
     });
 
     v.querySelectorAll("[data-hbsub]").forEach(function (c) {
@@ -6588,7 +6796,7 @@
         h.subDay = today();
         sfx("step");
         if (c.checked && h.subs.every(function (s) { return s.done; }) && habitEntry(today(), h.id) < 0) {
-          toggleHabit(h.id);
+          toggleHabit(h.id, today());
           return;
         }
         save();
@@ -7409,7 +7617,7 @@
     var a = ev.target.closest ? ev.target.closest("a") : null;
     if (!a || a.getAttribute("href") !== "#management") return;
     mgmtTab = "";
-    hbAdd = hbEdit = null;
+    hbHome();
     if (location.hash === "#management") render();
   });
 
@@ -7419,7 +7627,7 @@
     var nowHash = (location.hash || "#dashboard").slice(1);
     if (nowHash === "management" && lastPageHash !== "management" && lastPageHash !== "money") {
       mgmtTab = "";
-      hbAdd = hbEdit = null;
+      hbHome();
     }
     lastPageHash = nowHash;
     render();
