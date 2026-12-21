@@ -542,3 +542,140 @@ dialog.m-dlg::backdrop {
 .m-cfg input[type="text"] {
   width: 84px;
 }
+
+.mg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+.mg-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 120px;
+  padding: 18px;
+  background: rgba(17, 29, 48, 0.85);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  color: var(--tx);
+  cursor: pointer;
+  text-align: left;
+  transition: 0.15s;
+}
+
+.mg-block:hover {
+  border-color: var(--cy);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+}
+
+.mg-block:focus-visible {
+  outline: 2px solid var(--cy);
+  outline-offset: 2px;
+}
+
+.mg-t {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.mg-d {
+  color: var(--tx2);
+  font-size: 13px;
+}
+
+.mg-b {
+  margin-top: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--cy);
+  border-radius: 10px;
+  color: var(--cy);
+  font-size: 12px;
+}
+
+.hb-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.hb-slot {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.hb-plus {
+  min-width: 34px;
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.hb-form {
+  margin: 12px 0 4px;
+}
+
+.hb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--bd);
+}
+
+.hb-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 0;
+  background: none;
+  border: 0;
+  color: var(--tx);
+  cursor: pointer;
+  text-align: left;
+}
+
+.hb-ck {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--mu);
+  border-radius: 50%;
+  color: #06210f;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  transition: 0.15s;
+}
+
+.hb-main:hover .hb-ck {
+  border-color: var(--cy);
+}
+
+.hb-main:focus-visible {
+  outline: 2px solid var(--cy);
+  outline-offset: 2px;
+}
+
+.hb-row.on .hb-ck {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.hb-row.on .hb-ck::after {
+  content: "\2713";
+}
+
+.hb-row.on .hb-t {
+  color: var(--mu);
+  text-decoration: line-through;
+}
+
+.hb-t {
+  overflow-wrap: anywhere;
+}
