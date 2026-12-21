@@ -614,14 +614,65 @@ dialog.m-dlg::backdrop {
 }
 
 .hb-form {
-  margin: 12px 0 4px;
+  display: grid;
+  gap: 12px;
+  margin: 4px 0 12px;
+}
+
+.hb-form label {
+  display: grid;
+  gap: 4px;
+}
+
+.hb-form input,
+.hb-form textarea {
+  width: 100%;
+}
+
+.hb-edit:hover {
+  border-color: var(--cy);
+  color: var(--cy);
+}
+
+.hb-subs {
+  display: grid;
+  gap: 8px;
+  margin: -2px 0 12px 34px;
+  padding-left: 12px;
+  border-left: 2px solid var(--bd);
+}
+
+.hb-subs small {
+  color: var(--mu);
+  font-size: 12px;
+}
+
+.hb-subs label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tx2);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.hb-subs label.on {
+  color: var(--mu);
+  text-decoration: line-through;
+}
+
+.hb-subs input {
+  accent-color: var(--cy);
+}
+
+.hb-item {
+  border-top: 1px solid var(--bd);
 }
 
 .hb-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  border-top: 1px solid var(--bd);
+  gap: 4px;
 }
 
 .hb-main {
@@ -662,16 +713,16 @@ dialog.m-dlg::backdrop {
   outline-offset: 2px;
 }
 
-.hb-row.on .hb-ck {
+.hb-item.on .hb-ck {
   background: var(--ok);
   border-color: var(--ok);
 }
 
-.hb-row.on .hb-ck::after {
+.hb-item.on .hb-ck::after {
   content: "\2713";
 }
 
-.hb-row.on .hb-t {
+.hb-item.on .hb-t {
   color: var(--mu);
   text-decoration: line-through;
 }
