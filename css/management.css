@@ -730,3 +730,145 @@ dialog.m-dlg::backdrop {
 .hb-t {
   overflow-wrap: anywhere;
 }
+
+.m-day.hb-full {
+  background: rgba(125, 211, 252, 0.16);
+  border-color: #7dd3fc;
+  box-shadow:
+    0 0 12px 2px rgba(125, 211, 252, 0.55),
+    inset 0 0 8px rgba(125, 211, 252, 0.25);
+  color: #e0f2fe;
+  font-weight: 700;
+  text-shadow: 0 0 8px rgba(125, 211, 252, 0.9);
+}
+
+.m-day.hb-part {
+  background: rgba(125, 211, 252, 0.07);
+  border-color: rgba(125, 211, 252, 0.55);
+  color: var(--tx);
+}
+
+.m-day.hb-pend {
+  border-style: dashed;
+  border-color: rgba(125, 211, 252, 0.45);
+}
+
+.m-day.hb-sel {
+  outline: 2px solid var(--cy);
+  outline-offset: 1px;
+}
+
+.hb-slots {
+  display: grid;
+  gap: 12px;
+}
+
+.hb-slotrow {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.hb-slotbtn {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px;
+  background: rgba(17, 29, 48, 0.85);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  color: var(--tx);
+  cursor: pointer;
+  text-align: left;
+  transition: 0.15s;
+}
+
+.hb-slotbtn:hover {
+  border-color: var(--cy);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+}
+
+.hb-slotbtn:focus-visible {
+  outline: 2px solid var(--cy);
+  outline-offset: 2px;
+}
+
+.hb-slotrow > .hb-plus {
+  min-width: 52px;
+  font-size: 22px;
+}
+
+.hb-fq {
+  display: grid;
+  gap: 8px;
+}
+
+.hb-freq {
+  display: flex;
+  gap: 8px;
+}
+
+.hb-freq label,
+.hb-form .wdays label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 1px solid var(--bd);
+  border-radius: 6px;
+  color: var(--tx2);
+  cursor: pointer;
+}
+
+.hb-freq label:has(input:checked),
+.hb-form .wdays label:has(input:checked) {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: var(--cy);
+  color: var(--cy);
+}
+
+.hb-days[hidden] {
+  display: none;
+}
+
+.hb-tx {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hb-meta {
+  color: var(--mu);
+  font-size: 12px;
+}
+
+.hb-main:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.hb-item.off .hb-t {
+  color: var(--tx2);
+}
+
+.hb-bul {
+  color: var(--tx2);
+  font-size: 14px;
+}
+
+.hb-cal .m-day {
+  aspect-ratio: auto;
+  height: 46px;
+  min-height: 0;
+}
+
+.hb-cal .m-day.blank {
+  height: 46px;
+}
+
+.card > .hb-item:first-child {
+  border-top: 0;
+}
