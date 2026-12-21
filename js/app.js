@@ -62,6 +62,9 @@
   var SOLDIER_PCT = 0.5;
   var SOLDIER_QUOTA = 5;
   var SOLDIER_MAX = 200;
+  var HABIT_QUOTA = 50;
+  var HABIT_MAX = 60;
+  var HSLOTS = [["morning", "Morning"], ["afternoon", "Afternoon"], ["evening", "Evening"]];
   var SOLDIER_PAGE = 60;
   var ELITE_EVERY = 25;
   var ELITE_TRIES = 3;
@@ -198,7 +201,8 @@
   var moneyMonth = null;
   var moneyFilter = "all";
   var moneyWallet = "all";
-  var mgmtTab = "workout";
+  var mgmtTab = "";
+  var hbAdd = null;
   window.SystemUI = { toast: function (m) { toast(m); }, sfx: function (n) { sfx(n); } };
   var tagFilter = null;
   var questTab = "all";
@@ -653,6 +657,182 @@
 
   function questsToNext() {
     return SOLDIER_QUOTA - questProg();
+  }
+
+  function findHabit(id) {
+    return S.habits.find(function (h) {
+      return h.id === id;
+    });
+  }
+
+  function habitEntry(date, id) {
+    var list = S.hDone[date] || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return i;
+    return -1;
+  }
+
+  function habitProg() {
+    return S.hCount % HABIT_QUOTA;
+  }
+
+  function habitsToNext() {
+    return HABIT_QUOTA - habitProg();
+  }
+
+  function addHabit(slot, text) {
+    var t = String(text || "").trim().slice(0, 60);
+    if (!t) return false;
+    if (S.habits.length >= HABIT_MAX) {
+      toast("[ERROR] You can keep up to " + HABIT_MAX + " habits");
+      return false;
+    }
+    S.habits.push({ id: S.nextHb++, t: t, slot: slot });
+    save();
+    return true;
+  }
+
+  function removeHabit(id) {
+    S.habits = S.habits.filter(function (h) {
+      return h.id !== id;
+    });
+    save();
+  }
+
+  function toggleHabit(id) {
+    var h = findHabit(id);
+    if (!h) return;
+    var d = today();
+    var at = habitEntry(d, id);
+
+    if (at < 0) {
+      var e = { id: id };
+      var raised = false;
+      var full = armyFull();
+      if (full) {
+        e.nc = 1;
+      } else {
+        S.hCount++;
+        if (S.hCount % HABIT_QUOTA === 0) {
+          raised = true;
+          e.sid = summonSoldier().id;
+        }
+      }
+      if (!S.hDone[d]) S.hDone[d] = [];
+      S.hDone[d].push(e);
+      toast(
+        raised
+          ? "[ARISE] A new shadow soldier rises from your habits. Name it in the Arise tab."
+          : full
+            ? "[HABIT] Done. Your army is full (" + SOLDIER_MAX + " / " + SOLDIER_MAX + "), so this one doesn't count."
+            : "[HABIT] Done · " + habitProg() + " / " + HABIT_QUOTA + " · " + habitsToNext() + " more to the next soldier"
+      );
+      sfx(raised ? "level" : "done");
+    } else {
+      var old = S.hDone[d][at];
+      S.hDone[d].splice(at, 1);
+      if (!S.hDone[d].length) delete S.hDone[d];
+      if (!old.nc && S.hCount > 0) {
+        S.hCount--;
+        if (old.sid && findSoldier(old.sid)) removeSoldier(old.sid);
+      }
+      sfx("tick");
+    }
+
+    save();
+    render();
+  }
+
+  function habitsToday() {
+    var done = 0;
+    S.habits.forEach(function (h) {
+      if (habitEntry(today(), h.id) >= 0) done++;
+    });
+    return done;
+  }
+
+  function habitsHtml() {
+    var prog = habitProg();
+    var full = armyFull();
+    var html =
+      '<div class="card">' +
+        '<div class="row" style="justify-content: space-between">' +
+          '<span class="lbl">Next shadow soldier</span>' +
+          '<b class="mono" style="color: var(--cy)">' + (full ? "Army full" : prog + " / " + HABIT_QUOTA + " habits") + "</b>" +
+        "</div>" +
+        '<span class="gbar"><i style="width: ' + (full ? 100 : Math.round((prog / HABIT_QUOTA) * 100)) + '%"></i></span>' +
+        '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
+          "Habits give no EXP. Every " + HABIT_QUOTA + " habits you finish raise one shadow soldier. Today: " + habitsToday() + " / " + S.habits.length + " done." +
+        "</p>" +
+      "</div>";
+
+    HSLOTS.forEach(function (sl) {
+      var list = S.habits.filter(function (h) {
+        return h.slot === sl[0];
+      });
+      var n = list.filter(function (h) {
+        return habitEntry(today(), h.id) >= 0;
+      }).length;
+
+      html +=
+        '<div class="card">' +
+          '<div class="hb-head">' +
+            '<span class="hb-slot">' + sl[1] + "</span>" +
+            '<span class="mono m-muted">' + n + " / " + list.length + "</span>" +
+            '<button class="btn sm hb-plus" data-hbadd="' + sl[0] + '" aria-label="Add ' + sl[1].toLowerCase() + ' habit">+</button>' +
+          "</div>";
+
+      if (hbAdd === sl[0]) {
+        html +=
+          '<div class="m-form hb-form">' +
+            '<label><span class="lbl">New ' + sl[1].toLowerCase() + " habit</span>" +
+            '<input id="hbIn" type="text" maxlength="60" placeholder="e.g. Drink water"></label>' +
+            '<button class="btn" data-hbsave="' + sl[0] + '">Add</button>' +
+            '<button class="btn" data-hbcancel="1">Cancel</button>' +
+          "</div>";
+      }
+
+      if (!list.length && hbAdd !== sl[0]) {
+        html += '<p class="m-muted" style="margin: 8px 0 0">No habits yet. Tap + to add one.</p>';
+      }
+
+      list.forEach(function (h) {
+        var on = habitEntry(today(), h.id) >= 0;
+        html +=
+          '<div class="hb-row' + (on ? " on" : "") + '">' +
+            '<button class="hb-main" data-hbtoggle="' + h.id + '" aria-pressed="' + on + '">' +
+              '<span class="hb-ck"></span><span class="hb-t">' + esc(h.t) + "</span>" +
+            "</button>" +
+            '<button class="m-x" data-hbdel="' + h.id + '" aria-label="Remove ' + esc(h.t) + '">✕</button>' +
+          "</div>";
+      });
+
+      html += "</div>";
+    });
+
+    return html;
+  }
+
+  function mgmtMenuHtml() {
+    var total = S.habits.length;
+    var blocks = [
+      ["workout", "Workout", "Calendar, split plan and sets", ""],
+      ["muscles", "Muscles", "Rank and level for each muscle", ""],
+      ["money", "Money", "Wallets, budget and spending", ""],
+      ["habits", "Habits", "Morning, afternoon and evening", total ? habitsToday() + " / " + total + " today" : ""]
+    ];
+    return (
+      '<div class="mg-grid">' +
+        blocks.map(function (b) {
+          return (
+            '<button class="mg-block" data-mgopen="' + b[0] + '">' +
+              '<span class="mg-t">' + b[1] + "</span>" +
+              '<span class="mg-d">' + b[2] + "</span>" +
+              (b[3] ? '<span class="mg-b mono">' + b[3] + "</span>" : "") +
+            "</button>"
+          );
+        }).join("") +
+      "</div>"
+    );
   }
 
   function armyFull() {
@@ -1732,6 +1912,45 @@
         return { id: typeof x.id === "number" ? x.id : 0, t: x.t.slice(0, 120), at: x.at };
       })
       .slice(-30);
+
+    s.hCount = typeof s.hCount === "number" && s.hCount >= 0 ? Math.floor(s.hCount) : 0;
+
+    var maxHb = 0;
+    s.habits = (Array.isArray(s.habits) ? s.habits : [])
+      .filter(function (x) {
+        return x && typeof x.id === "number" && typeof x.t === "string" && x.t.trim();
+      })
+      .slice(0, HABIT_MAX)
+      .map(function (x) {
+        if (x.id > maxHb) maxHb = x.id;
+        return {
+          id: x.id,
+          t: x.t.trim().slice(0, 60),
+          slot: HSLOTS.some(function (z) { return z[0] === x.slot; }) ? x.slot : "morning"
+        };
+      });
+    s.nextHb = typeof s.nextHb === "number" && s.nextHb > maxHb ? Math.floor(s.nextHb) : maxHb + 1;
+
+    var cut = new Date(Date.now() - 60 * 86400000);
+    var cutKey = cut.getFullYear() + "-" + (cut.getMonth() < 9 ? "0" : "") + (cut.getMonth() + 1) + "-" + (cut.getDate() < 10 ? "0" : "") + cut.getDate();
+    var hd = {};
+    if (s.hDone && typeof s.hDone === "object" && !Array.isArray(s.hDone)) {
+      Object.keys(s.hDone).forEach(function (k) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k < cutKey || !Array.isArray(s.hDone[k])) return;
+        var seen = {};
+        var list = [];
+        s.hDone[k].forEach(function (e) {
+          if (!e || typeof e.id !== "number" || seen[e.id]) return;
+          seen[e.id] = true;
+          var o = { id: e.id };
+          if (e.nc) o.nc = 1;
+          if (typeof e.sid === "number") o.sid = e.sid;
+          list.push(o);
+        });
+        if (list.length) hd[k] = list;
+      });
+    }
+    s.hDone = hd;
 
     s.soldierPeak = Math.max(typeof s.soldierPeak === "number" ? Math.floor(s.soldierPeak) : 0, s.soldiers.length);
 
@@ -4638,10 +4857,20 @@
 
   var pages = {
     management: function () {
-      var tabs = [["workout", "Workout"], ["muscles", "Muscles"], ["money", "Money"]].map(function (t) {
-        return '<button class="tag' + (mgmtTab === t[0] ? " on" : "") + '" data-mgtab="' + t[0] + '">' + t[1] + "</button>";
-      }).join("");
-      return '<div class="tags" style="margin-bottom: 16px">' + tabs + "</div>" + (mgmtTab === "money" ? pages.money() : mgmtTab === "muscles" ? '<div id="mu"></div>' : '<div id="wk"></div>');
+      var names = { workout: "Workout", muscles: "Muscles", money: "Money", habits: "Habits" };
+      if (!names[mgmtTab]) return mgmtMenuHtml();
+      var body =
+        mgmtTab === "money" ? pages.money() :
+        mgmtTab === "muscles" ? '<div id="mu"></div>' :
+        mgmtTab === "habits" ? habitsHtml() :
+        '<div id="wk"></div>';
+      return (
+        '<div class="m-head">' +
+          '<button class="btn sm" data-mgback="1">‹ Menu</button>' +
+          "<h2>" + names[mgmtTab] + "</h2>" +
+        "</div>" +
+        body
+      );
     },
 
     dashboard: function () {
@@ -5235,7 +5464,7 @@
             '<span class="mono" style="color: var(--tx2); font-size: 13px">' + n + " / " + SOLDIER_MAX + " soldiers · +" + pctText(soldierPct()) + "% EXP</span>" +
           "</div>" +
           '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
-            "Every " + SOLDIER_QUOTA + " quests you complete raise one shadow soldier. Each normal soldier gives +" + pctText(SOLDIER_PCT) +
+            "Every " + SOLDIER_QUOTA + " quests you complete, or " + HABIT_QUOTA + " habits you finish in Management, raise one shadow soldier. Each normal soldier gives +" + pctText(SOLDIER_PCT) +
             "% EXP on dailies, quests and training. The army holds up to " + SOLDIER_MAX + " soldiers (max +" + pctText(SOLDIER_MAX * SOLDIER_PCT) + "% EXP), so once it's full, new quests stop counting. Restoring a quest takes its progress back, and a soldier too if it had just been raised." +
             (fresh ? " " + fresh + " waiting to be named." : "") +
           "</p>" +
@@ -6067,6 +6296,13 @@
     S.soldiers = [];
     S.qCount = 0;
     S.qLog = [];
+    S.hCount = 0;
+    Object.keys(S.hDone).forEach(function (k) {
+      S.hDone[k].forEach(function (e) {
+        e.nc = 1;
+        delete e.sid;
+      });
+    });
     S.quests.forEach(function (q) {
       if (q.done) q.noCount = true;
       delete q.sid;
@@ -6208,11 +6444,75 @@
   function wire() {
     var v = $("view");
 
-    onEach(v, "[data-mgtab]", function (b) {
-      mgmtTab = b.dataset.mgtab;
+    onEach(v, "[data-mgopen]", function (b) {
+      mgmtTab = b.dataset.mgopen;
+      hbAdd = null;
       sfx("tick");
       render();
     });
+
+    onEach(v, "[data-mgback]", function () {
+      mgmtTab = "";
+      hbAdd = null;
+      sfx("tick");
+      if (location.hash === "#money") location.hash = "#management";
+      else render();
+    });
+
+    onEach(v, "[data-hbtoggle]", function (b) {
+      toggleHabit(+b.dataset.hbtoggle);
+    });
+
+    onEach(v, "[data-hbdel]", function (b) {
+      var h = findHabit(+b.dataset.hbdel);
+      if (h && confirm("Remove the habit \u201c" + h.t + "\u201d? Habits you already finished still count toward your next soldier.")) {
+        removeHabit(h.id);
+        render();
+      }
+    });
+
+    onEach(v, "[data-hbadd]", function (b) {
+      hbAdd = hbAdd === b.dataset.hbadd ? null : b.dataset.hbadd;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-hbcancel]", function () {
+      hbAdd = null;
+      render();
+    });
+
+    function saveHabit(slot) {
+      var inp = $("hbIn");
+      if (!inp) return;
+      if (!inp.value.trim()) {
+        inp.focus();
+        return;
+      }
+      if (addHabit(slot, inp.value)) {
+        hbAdd = null;
+        sfx("tick");
+        render();
+      }
+    }
+
+    onEach(v, "[data-hbsave]", function (b) {
+      saveHabit(b.dataset.hbsave);
+    });
+
+    var hbIn = $("hbIn");
+    if (hbIn) {
+      hbIn.focus();
+      hbIn.onkeydown = function (ev) {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          saveHabit(hbAdd);
+        } else if (ev.key === "Escape") {
+          hbAdd = null;
+          render();
+        }
+      };
+    }
 
     onEach(v, "[data-dydone]", function (b) {
       completeDaily(+b.dataset.dydone);
@@ -7008,7 +7308,23 @@
     render();
   };
 
+  $("nav").addEventListener("click", function (ev) {
+    var a = ev.target.closest ? ev.target.closest("a") : null;
+    if (!a || a.getAttribute("href") !== "#management") return;
+    mgmtTab = "";
+    hbAdd = null;
+    if (location.hash === "#management") render();
+  });
+
+  var lastPageHash = (location.hash || "#dashboard").slice(1);
+
   window.addEventListener("hashchange", function () {
+    var nowHash = (location.hash || "#dashboard").slice(1);
+    if (nowHash === "management" && lastPageHash !== "management" && lastPageHash !== "money") {
+      mgmtTab = "";
+      hbAdd = null;
+    }
+    lastPageHash = nowHash;
     render();
     var view = $("view");
     view.classList.remove("view-in");
