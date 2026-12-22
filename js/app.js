@@ -4,6 +4,8 @@
   var KEY = "soloSystem.v1";
   var DAY_MS = 864e5;
 
+  var CD_FLOORS = 30;
+  var CD_MAX = 30;
   var BOSS_CATS = ["str", "int", "vit", "agi", "sen", "wlt", "all"];
   var BOSS_REWARD_ATTR = 200;
   var BOSS_REWARD_ALL = 500;
@@ -204,6 +206,8 @@
   var moneyFilter = "all";
   var moneyWallet = "all";
   var mgmtTab = "";
+  var dgMode = "";
+  var cdForm = null;
   var hbAdd = null;
   var hbEdit = null;
   var hbSlot = null;
@@ -2356,6 +2360,36 @@
 
     if (typeof s.nextD !== "number" || s.nextD <= maxD) s.nextD = maxD + 1;
 
+    if (!Array.isArray(s.cdg)) s.cdg = [];
+    var maxCd = 0;
+    s.cdg = s.cdg
+      .filter(function (c) {
+        return c && typeof c.t === "string" && Array.isArray(c.floors);
+      })
+      .map(function (c) {
+        c.t = c.t.slice(0, 60);
+        c.floors = c.floors
+          .filter(function (f) {
+            return f && typeof f.t === "string" && f.t.trim();
+          })
+          .slice(0, CD_FLOORS)
+          .map(function (f) {
+            return { t: f.t.trim().slice(0, 80), done: !!f.done };
+          });
+        // a floor can only be cleared after the one below it
+        var seen = false;
+        c.floors.forEach(function (f) {
+          if (seen) f.done = false;
+          if (!f.done) seen = true;
+        });
+        if (typeof c.id === "number" && c.id > maxCd) maxCd = c.id;
+        return c;
+      })
+      .filter(function (c) {
+        return c.floors.length;
+      });
+    if (typeof s.nextCd !== "number" || s.nextCd <= maxCd) s.nextCd = maxCd + 1;
+
     delete s.points;
     return s;
   }
@@ -2398,6 +2432,8 @@
       next: 4,
       dungeons: [],
       nextD: 1,
+      cdg: [],
+      nextCd: 1,
       day: today()
     };
   }
@@ -4228,6 +4264,191 @@
     return " (" + v + "/" + s.n + ")";
   }
 
+  function cdFloorsDone(c) {
+    return c.floors.filter(function (f) {
+      return f.done;
+    }).length;
+  }
+
+  function cdCard(c) {
+    var total = c.floors.length;
+    var n = cdFloorsDone(c);
+    var cleared = n === total;
+    var pct = Math.round((n / total) * 100);
+
+    var rows = c.floors
+      .map(function (f, i) {
+        var state = f.done ? "cleared" : i === n ? "current" : "locked";
+        var act = "";
+        if (state === "current") act = '<button class="btn sm" data-cdclear="' + c.id + ":" + i + '">Clear floor</button>';
+        else if (state === "locked") act = '<span class="cd-lock mono">Locked</span>';
+        else if (i === n - 1) act = '<button class="btn sm" data-cdundo="' + c.id + ":" + i + '">Undo</button>';
+        return (
+          '<div class="cd-floor ' + state + '">' +
+            '<span class="cd-n mono">' + (i + 1) + "F</span>" +
+            '<span class="cd-t">' + esc(f.t) + "</span>" +
+            act +
+          "</div>"
+        );
+      })
+      .join("");
+
+    return (
+      '<div class="card cd' + (cleared ? " cleared" : "") + '">' +
+        '<div class="cd-head">' +
+          '<div class="cd-title">' + esc(c.t) +
+            "<small>" + (cleared ? "Dungeon cleared" : "Floor " + (n + 1) + " of " + total) + " · " + n + " / " + total + " cleared</small>" +
+          "</div>" +
+          '<button class="m-x" data-cdedit="' + c.id + '" aria-label="Edit ' + esc(c.t) + '">✎</button>' +
+          '<button class="m-x" data-cddel="' + c.id + '" aria-label="Delete ' + esc(c.t) + '">✕</button>' +
+        "</div>" +
+        '<div class="bar"><i style="width: ' + pct + '%"></i></div>' +
+        '<div class="cd-floors">' + rows + "</div>" +
+      "</div>"
+    );
+  }
+
+  function cdFormHtml() {
+    var f = cdForm;
+    var rows = f.floors
+      .map(function (fl, i) {
+        return (
+          '<div class="cd-frow">' +
+            '<span class="cd-n mono">' + (i + 1) + "F</span>" +
+            '<input class="cd-fin" type="text" maxlength="80" data-cdf="' + i + '" placeholder="Requirement, e.g. 20 pushups" value="' + esc(fl.t) + '">' +
+            '<button class="m-x" data-cdfdel="' + i + '" aria-label="Remove floor ' + (i + 1) + '"' + (f.floors.length > 1 ? "" : " disabled") + ">✕</button>" +
+          "</div>"
+        );
+      })
+      .join("");
+
+    return (
+      '<div class="card cd-form">' +
+        '<label><span class="lbl">' + (f.id ? "Edit dungeon" : "New dungeon") + "</span>" +
+        '<input id="cdName" type="text" maxlength="60" placeholder="Dungeon name, e.g. Planche Dungeon" value="' + esc(f.t) + '"></label>' +
+        '<span class="lbl">Floors · requirement to clear each one</span>' +
+        rows +
+        (f.floors.length < CD_FLOORS ? '<button class="btn sm cd-addf" data-cdfadd="1">+ Add floor</button>' : "") +
+        '<div class="row">' +
+          '<button class="btn" data-cdsave="1">Save</button>' +
+          '<button class="btn" data-cdcancel="1">Cancel</button>' +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function cdSync() {
+    if (!cdForm) return;
+    var nm = $("cdName");
+    if (nm) cdForm.t = nm.value;
+    document.querySelectorAll("[data-cdf]").forEach(function (el) {
+      var i = +el.dataset.cdf;
+      if (cdForm.floors[i]) cdForm.floors[i].t = el.value;
+    });
+  }
+
+  function cdSave() {
+    cdSync();
+    var name = cdForm.t.trim();
+    var floors = cdForm.floors
+      .map(function (f) {
+        return { t: f.t.trim(), done: f.done };
+      })
+      .filter(function (f) {
+        return f.t;
+      });
+
+    if (!name) {
+      toast("[ERROR] Give the dungeon a name.");
+      return;
+    }
+    if (!floors.length) {
+      toast("[ERROR] Add at least one floor with a requirement.");
+      return;
+    }
+
+    var c = cdForm.id ? findCd(cdForm.id) : null;
+    if (c) {
+      c.t = name;
+      c.floors = floors;
+    } else {
+      if (S.cdg.length >= CD_MAX) {
+        toast("[ERROR] Dungeon limit reached (" + CD_MAX + ").");
+        return;
+      }
+      S.cdg.push({ id: S.nextCd++, t: name, floors: floors, at: today() });
+    }
+    // keep floor order rule after edits
+    var seen = false;
+    (c || S.cdg[S.cdg.length - 1]).floors.forEach(function (f) {
+      if (seen) f.done = false;
+      if (!f.done) seen = true;
+    });
+
+    cdForm = null;
+    toast("[SYSTEM] Dungeon saved.");
+    sfx("accept");
+    save();
+    render();
+  }
+
+  function findCd(id) {
+    return S.cdg.filter(function (c) {
+      return c.id === id;
+    })[0];
+  }
+
+  function dgChooserHtml() {
+    var trial = activeTrial();
+    var open = S.cdg.filter(function (c) {
+      return cdFloorsDone(c) < c.floors.length;
+    }).length;
+    var blocks = [
+      ["rank", "Rank Dungeon", "Rank-up trials that raise your Hunter rank", trial ? "Trial open · Rank " + S.rank + " → " + trial.trial : "Rank " + S.rank],
+      ["normal", "Normal Dungeon", "Build your own dungeon with floors you clear one by one", S.cdg.length ? open + " open · " + S.cdg.length + " total" : "None yet"]
+    ];
+    return (
+      '<div class="mg-grid">' +
+        blocks.map(function (b) {
+          return (
+            '<button class="mg-block" data-dgmode="' + b[0] + '">' +
+              '<span class="mg-t">' + b[1] + "</span>" +
+              '<span class="mg-d">' + b[2] + "</span>" +
+              '<span class="mg-b mono">' + b[3] + "</span>" +
+            "</button>"
+          );
+        }).join("") +
+      "</div>"
+    );
+  }
+
+  function dgNormalHtml() {
+    var open = S.cdg.filter(function (c) {
+      return cdFloorsDone(c) < c.floors.length;
+    });
+    var done = S.cdg.filter(function (c) {
+      return cdFloorsDone(c) === c.floors.length;
+    });
+    function cards(list) {
+      return list.map(cdCard).join("");
+    }
+
+    return (
+      '<div class="m-head">' +
+        '<button class="btn sm" data-dgback="1">‹ Dungeons</button>' +
+        "<h2>Normal Dungeons</h2>" +
+        '<button class="btn sm hb-plus" data-cdnew="1" aria-label="New dungeon">+</button>' +
+      "</div>" +
+      (cdForm ? cdFormHtml() : "") +
+      (open.length
+        ? cards(open)
+        : !cdForm
+        ? '<div class="card"><div class="empty">' + (done.length ? "Every dungeon is cleared. Tap + to build a new one." : "No dungeons yet. Tap + to build your first one.") + "</div></div>"
+        : "") +
+      doneFold("cd", "Cleared dungeons", done.length, cards(done))
+    );
+  }
+
   function dgCard(g) {
     var total = g.steps.length;
     var count = g.steps.filter(function (s) {
@@ -5330,6 +5551,12 @@
     },
 
     dungeons: function () {
+      if (dgMode === "normal") return dgNormalHtml();
+      if (dgMode === "rank") return '<div class="m-head"><button class="btn sm" data-dgback="1">‹ Dungeons</button><h2>Rank Dungeon</h2></div>' + pages.rankDungeons();
+      return dgChooserHtml();
+    },
+
+    rankDungeons: function () {
       var active = S.dungeons.filter(function (g) {
         return !g.done;
       });
@@ -7024,6 +7251,114 @@
       render();
     });
 
+    onEach(v, "[data-dgmode]", function (b) {
+      dgMode = b.dataset.dgmode;
+      cdForm = null;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-dgback]", function () {
+      dgMode = "";
+      cdForm = null;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-cdnew]", function () {
+      cdForm = cdForm && !cdForm.id ? null : { id: 0, t: "", floors: [{ t: "", done: false }] };
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-cdedit]", function (b) {
+      var c = findCd(+b.dataset.cdedit);
+      if (!c) return;
+      cdForm = {
+        id: c.id,
+        t: c.t,
+        floors: c.floors.map(function (f) {
+          return { t: f.t, done: f.done };
+        })
+      };
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-cdcancel]", function () {
+      cdForm = null;
+      render();
+    });
+
+    onEach(v, "[data-cdfadd]", function () {
+      cdSync();
+      if (cdForm.floors.length >= CD_FLOORS) return;
+      cdForm.floors.push({ t: "", done: false });
+      sfx("tick");
+      render();
+      var ins = document.querySelectorAll("[data-cdf]");
+      if (ins.length) ins[ins.length - 1].focus();
+    });
+
+    onEach(v, "[data-cdfdel]", function (b) {
+      cdSync();
+      if (cdForm.floors.length <= 1) return;
+      cdForm.floors.splice(+b.dataset.cdfdel, 1);
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-cdsave]", function () {
+      cdSave();
+    });
+
+    v.querySelectorAll("#cdName, [data-cdf]").forEach(function (el) {
+      el.oninput = cdSync;
+    });
+
+    onEach(v, "[data-cdclear]", function (b) {
+      var p = b.dataset.cdclear.split(":");
+      var c = findCd(+p[0]);
+      var i = +p[1];
+      if (!c || !c.floors[i] || c.floors[i].done || cdFloorsDone(c) !== i) return;
+      c.floors[i].done = true;
+      if (cdFloorsDone(c) === c.floors.length) {
+        c.doneOn = today();
+        toast("[DUNGEON CLEARED] " + c.t);
+        overlay("★", "DUNGEON CLEARED", c.t);
+        sfx("clear");
+      } else {
+        toast("[SYSTEM] Floor " + (i + 1) + " cleared. Floor " + (i + 2) + " is open.");
+        sfx("accept");
+      }
+      save();
+      render();
+    });
+
+    onEach(v, "[data-cdundo]", function (b) {
+      var p = b.dataset.cdundo.split(":");
+      var c = findCd(+p[0]);
+      var i = +p[1];
+      if (!c || !c.floors[i] || !c.floors[i].done || cdFloorsDone(c) !== i + 1) return;
+      c.floors[i].done = false;
+      delete c.doneOn;
+      sfx("undo");
+      save();
+      render();
+    });
+
+    onEach(v, "[data-cddel]", function (b) {
+      var c = findCd(+b.dataset.cddel);
+      if (c && confirm("Delete the dungeon \u201c" + c.t + "\u201d and its floors?")) {
+        S.cdg = S.cdg.filter(function (x) {
+          return x !== c;
+        });
+        if (cdForm && cdForm.id === c.id) cdForm = null;
+        save();
+        render();
+      }
+    });
+
     onEach(v, "[data-dclear]", function (b) {
       clearDungeon(+b.dataset.dclear);
     });
@@ -7644,6 +7979,12 @@
 
   $("nav").addEventListener("click", function (ev) {
     var a = ev.target.closest ? ev.target.closest("a") : null;
+    if (a && a.getAttribute("href") === "#dungeons") {
+      dgMode = "";
+      cdForm = null;
+      if (location.hash === "#dungeons") render();
+      return;
+    }
     if (!a || a.getAttribute("href") !== "#management") return;
     mgmtTab = "";
     hbHome();
@@ -7657,6 +7998,10 @@
     if (nowHash === "management" && lastPageHash !== "management" && lastPageHash !== "money") {
       mgmtTab = "";
       hbHome();
+    }
+    if (nowHash === "dungeons" && lastPageHash !== "dungeons") {
+      dgMode = "";
+      cdForm = null;
     }
     lastPageHash = nowHash;
     render();
