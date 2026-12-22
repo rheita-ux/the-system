@@ -867,7 +867,7 @@
     );
   }
 
-  function habitItemHtml(h, date, off) {
+  function habitItemHtml(h, date, off, nav) {
     if (hbEdit === h.id) return '<div class="hb-item">' + habitFormHtml(h.slot, h) + "</div>";
 
     var on = habitEntry(date, h.id) >= 0;
@@ -880,6 +880,7 @@
             '<span class="hb-ck"></span>' +
             '<span class="hb-tx"><span class="hb-t">' + esc(h.t) + "</span>" + (meta ? '<small class="hb-meta">' + meta + "</small>" : "") + "</span>" +
           "</button>" +
+          (nav ? '<span class="hb-mv"><button class="m-x" data-hbmv="' + h.id + ':-1" data-hbd="' + date + '" aria-label="Move ' + esc(h.t) + ' up"' + (nav.up ? "" : " disabled") + '>↑</button><button class="m-x" data-hbmv="' + h.id + ':1" data-hbd="' + date + '" aria-label="Move ' + esc(h.t) + ' down"' + (nav.down ? "" : " disabled") + ">↓</button></span>" : "") +
           '<button class="m-x hb-edit" data-hbedit="' + h.id + '" aria-label="Edit ' + esc(h.t) + '">✎</button>' +
           '<button class="m-x" data-hbdel="' + h.id + '" aria-label="Remove ' + esc(h.t) + '">✕</button>' +
         "</div>";
@@ -959,8 +960,8 @@
     html += '<div class="card">';
     if (hbAdd === slot[0]) html += habitFormHtml(slot[0], null);
     if (!due.length && hbAdd !== slot[0]) html += '<p class="m-muted" style="margin: 0">Nothing scheduled for this day. Tap + to add a habit.</p>';
-    due.forEach(function (h) {
-      html += habitItemHtml(h, date, false);
+    due.forEach(function (h, i) {
+      html += habitItemHtml(h, date, false, { up: i > 0, down: i < due.length - 1 });
     });
     html += "</div>";
 
@@ -1981,6 +1982,8 @@
     }
 
     if (typeof bs.next !== "number" || bs.next <= maxB) bs.next = maxB + 1;
+
+    if (typeof bs.auto !== "string") bs.auto = "";
 
     bs.names = (Array.isArray(bs.names) ? bs.names : [])
       .filter(function (n) {
@@ -5388,7 +5391,7 @@
           '<div class="row" style="justify-content: space-between">' +
             "<div>" +
               '<b style="font-size: 22px; letter-spacing: 0.06em">BOSS FIGHTS</b>' +
-              '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 6px 0 0">Face your limits. Defeat your enemies. Become stronger.</p>' +
+              '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 6px 0 0">Face your limits. A random boss appears automatically every Sunday.</p>' +
             "</div>" +
             '<div class="row">' +
               '<div class="stat" style="min-width: 130px"><span class="lbl">Bosses defeated</span><b style="color: var(--ok)">' + hist.length + "</b></div>" +
@@ -6480,6 +6483,15 @@
     sfx("clear");
   }
 
+  function autoBoss() {
+    var t = today();
+    if (!S.bossOpen || S.boss.cur || S.boss.auto === t) return;
+    if (new Date().getDay() !== 0) return;
+    S.boss.auto = t;
+    summonBoss(BOSS_CATS[Math.floor(Math.random() * BOSS_CATS.length)]);
+    save();
+  }
+
   function updateBossUnlock() {
     if (S.bossOpen || S.level < BOSS_LEVEL) return;
 
@@ -6600,6 +6612,7 @@
     updateElites();
     updateRebirth();
     updateBossUnlock();
+    autoBoss();
 
     var h = currentPage();
 
@@ -6738,6 +6751,22 @@
     onEach(v, "[data-hbadd]", function (b) {
       hbAdd = hbAdd === b.dataset.hbadd ? null : b.dataset.hbadd;
       hbEdit = null;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-hbmv]", function (b) {
+      var parts = b.dataset.hbmv.split(":");
+      var id = +parts[0], dir = +parts[1];
+      var h = S.habits.filter(function (x) { return x.id === id; })[0];
+      if (!h) return;
+      var list = habitsOn(b.dataset.hbd, h.slot);
+      var j = list.indexOf(h) + dir;
+      if (j < 0 || j >= list.length) return;
+      var a = S.habits.indexOf(h), c = S.habits.indexOf(list[j]);
+      S.habits[a] = list[j];
+      S.habits[c] = h;
+      save();
       sfx("tick");
       render();
     });
