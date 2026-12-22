@@ -872,3 +872,13 @@ dialog.m-dlg::backdrop {
 .card > .hb-item:first-child {
   border-top: 0;
 }
+
+.hb-mv {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.hb-mv .m-x:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
