@@ -882,3 +882,106 @@ dialog.m-dlg::backdrop {
   opacity: 0.25;
   cursor: default;
 }
+
+/* Normal dungeons */
+.cd-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.cd-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.cd-title small {
+  display: block;
+  margin-top: 2px;
+  color: var(--tx2);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.cd.cleared .cd-title {
+  color: var(--ok);
+}
+
+.cd-floors {
+  margin-top: 10px;
+}
+
+.cd-floor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--bd);
+}
+
+.cd-n {
+  flex-shrink: 0;
+  min-width: 30px;
+  color: var(--cy);
+  font-size: 12px;
+}
+
+.cd-t {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cd-floor.cleared .cd-t {
+  color: var(--mu);
+  text-decoration: line-through;
+}
+
+.cd-floor.cleared .cd-n {
+  color: var(--ok);
+}
+
+.cd-floor.current {
+  background: rgba(56, 189, 248, 0.07);
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border-radius: 8px;
+}
+
+.cd-floor.locked {
+  opacity: 0.5;
+}
+
+.cd-lock {
+  color: var(--mu);
+  font-size: 11px;
+}
+
+.cd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cd-form input[type="text"] {
+  width: 100%;
+}
+
+.cd-frow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cd-fin {
+  flex: 1;
+  min-width: 0;
+}
+
+.cd-addf {
+  align-self: flex-start;
+}
