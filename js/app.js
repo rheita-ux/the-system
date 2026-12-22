@@ -6,6 +6,7 @@
 
   var CD_FLOORS = 30;
   var CD_MAX = 30;
+  var CD_FLOOR_XP = 10;
   var BOSS_CATS = ["str", "int", "vit", "agi", "sen", "wlt", "all"];
   var BOSS_REWARD_ATTR = 200;
   var BOSS_REWARD_ALL = 500;
@@ -161,6 +162,10 @@
     { id: "q100", name: "Quest Master", pct: 8, need: 100, desc: "Complete 100 quests", val: function () { return S.doneQ; } },
     { id: "dg1", name: "Gate Breaker", pct: 5, need: 1, desc: "Clear a rank-up dungeon", val: function () { return S.doneD; } },
     { id: "dg3", name: "Dungeon Crawler", pct: 10, need: 3, desc: "Clear 3 rank-up dungeons", val: function () { return S.doneD; } },
+    { id: "cd10", name: "Delver", pct: 5, need: 10, desc: "Clear 10 dungeons (rank-up or your own)", val: function () { return S.doneD + S.doneCd; } },
+    { id: "cd25", name: "Labyrinth Walker", pct: 8, need: 25, desc: "Clear 25 dungeons", val: function () { return S.doneD + S.doneCd; } },
+    { id: "cd50", name: "Dungeon Lord", pct: 12, need: 50, desc: "Clear 50 dungeons", val: function () { return S.doneD + S.doneCd; } },
+    { id: "cd100", name: "Dungeon Sovereign", pct: 15, need: 100, desc: "Clear 100 dungeons", val: function () { return S.doneD + S.doneCd; } },
     { id: "boss1", name: "Boss Slayer", pct: 5, need: 1, desc: "Defeat a boss", val: function () { return S.boss.hist.length; } },
     { id: "boss5", name: "Monarch Hunter", pct: 10, need: 5, desc: "Defeat 5 bosses", val: function () { return S.boss.hist.length; } },
     { id: "train10", name: "Iron Will", pct: 8, need: 600, unit: "min", desc: "Train for 10 hours (timer or logged time)", val: function () { return Math.floor((S.train.total || 0) / 60); } },
@@ -2374,7 +2379,9 @@
           })
           .slice(0, CD_FLOORS)
           .map(function (f) {
-            return { t: f.t.trim().slice(0, 80), done: !!f.done };
+            var o = { t: f.t.trim().slice(0, 80), done: !!f.done };
+            if (o.done && typeof f.xp === "number" && f.xp > 0) o.xp = Math.floor(f.xp);
+            return o;
           });
         // a floor can only be cleared after the one below it
         var seen = false;
@@ -2382,6 +2389,13 @@
           if (seen) f.done = false;
           if (!f.done) seen = true;
         });
+        c.bonus = typeof c.bonus === "number" && c.bonus > 0 ? Math.floor(c.bonus) : 0;
+        c.counted = !!c.counted;
+        // dungeons cleared before rewards existed: count them, no EXP was paid
+        if (!c.counted && c.floors.length && c.floors.every(function (f) { return f.done; })) {
+          c.counted = true;
+          s.doneCd = (typeof s.doneCd === "number" ? s.doneCd : 0) + 1;
+        }
         if (typeof c.id === "number" && c.id > maxCd) maxCd = c.id;
         return c;
       })
@@ -2389,6 +2403,7 @@
         return c.floors.length;
       });
     if (typeof s.nextCd !== "number" || s.nextCd <= maxCd) s.nextCd = maxCd + 1;
+    s.doneCd = typeof s.doneCd === "number" && s.doneCd > 0 ? Math.floor(s.doneCd) : 0;
 
     delete s.points;
     return s;
@@ -2434,6 +2449,7 @@
       nextD: 1,
       cdg: [],
       nextCd: 1,
+      doneCd: 0,
       day: today()
     };
   }
@@ -4270,6 +4286,10 @@
     }).length;
   }
 
+  function cdBonus(c) {
+    return c.floors.length >= 2 ? c.floors.length * 10 : 0;
+  }
+
   function cdCard(c) {
     var total = c.floors.length;
     var n = cdFloorsDone(c);
@@ -4280,7 +4300,7 @@
       .map(function (f, i) {
         var state = f.done ? "cleared" : i === n ? "current" : "locked";
         var act = "";
-        if (state === "current") act = '<button class="btn sm" data-cdclear="' + c.id + ":" + i + '">Clear floor</button>';
+        if (state === "current") act = '<button class="btn sm" data-cdclear="' + c.id + ":" + i + '">Clear floor · +' + (CD_FLOOR_XP + (i === total - 1 && !c.bonus ? cdBonus(c) : 0)) + " EXP</button>";
         else if (state === "locked") act = '<span class="cd-lock mono">Locked</span>';
         else if (i === n - 1) act = '<button class="btn sm" data-cdundo="' + c.id + ":" + i + '">Undo</button>';
         return (
@@ -4299,6 +4319,7 @@
           '<div class="cd-title">' + esc(c.t) +
             "<small>" + (cleared ? "Dungeon cleared" : "Floor " + (n + 1) + " of " + total) + " · " + n + " / " + total + " cleared</small>" +
           "</div>" +
+          (cleared ? "" : '<span class="pill mono">+' + (total * CD_FLOOR_XP + (c.bonus ? 0 : cdBonus(c))) + " EXP</span>") +
           '<button class="m-x" data-cdedit="' + c.id + '" aria-label="Edit ' + esc(c.t) + '">✎</button>' +
           '<button class="m-x" data-cddel="' + c.id + '" aria-label="Delete ' + esc(c.t) + '">✕</button>' +
         "</div>" +
@@ -4352,7 +4373,7 @@
     var name = cdForm.t.trim();
     var floors = cdForm.floors
       .map(function (f) {
-        return { t: f.t.trim(), done: f.done };
+        return { t: f.t.trim(), done: f.done, xp: f.xp };
       })
       .filter(function (f) {
         return f.t;
@@ -4405,7 +4426,7 @@
     }).length;
     var blocks = [
       ["rank", "Rank Dungeon", "Rank-up trials that raise your Hunter rank", trial ? "Trial open · Rank " + S.rank + " → " + trial.trial : "Rank " + S.rank],
-      ["normal", "Normal Dungeon", "Build your own dungeon with floors you clear one by one", S.cdg.length ? open + " open · " + S.cdg.length + " total" : "None yet"]
+      ["normal", "Normal Dungeon", "Build your own dungeon with floors you clear one by one", S.cdg.length || S.doneCd ? open + " open · " + S.doneCd + " cleared" : "None yet"]
     ];
     return (
       '<div class="mg-grid">' +
@@ -6357,6 +6378,244 @@
       });
   }
 
+  var SYNC_SNAP_KEY = "soloSystem.syncSnap";
+
+  function snapSave(o) {
+    try {
+      localStorage.setItem(SYNC_SNAP_KEY, JSON.stringify(o));
+    } catch (e) {}
+  }
+
+  function snapLoad() {
+    try {
+      var o = JSON.parse(localStorage.getItem(SYNC_SNAP_KEY));
+      return o && typeof o === "object" && !Array.isArray(o) ? o : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function mgClone(v) {
+    return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  }
+
+  function mgCanon(v) {
+    if (v === undefined) return "undefined";
+    if (Array.isArray(v)) return "[" + v.map(mgCanon).join(",") + "]";
+    if (v && typeof v === "object") {
+      return "{" + Object.keys(v).sort().map(function (k) {
+        return JSON.stringify(k) + ":" + mgCanon(v[k]);
+      }).join(",") + "}";
+    }
+    return JSON.stringify(v);
+  }
+
+  function mgObj(v) {
+    return !!v && typeof v === "object" && !Array.isArray(v);
+  }
+
+  function mgHasId(x) {
+    return mgObj(x) && (typeof x.id === "number" || typeof x.id === "string");
+  }
+
+  // Merges two lists of items that have no id. Each distinct item is counted;
+  // result = local + remote - base, so adds from both sides are kept and
+  // deletions on either side are honoured. Plain strings and numbers stay unique.
+  function mgMulti(b, l, r) {
+    var cb = {}, cl = {}, cr = {};
+    function count(a, c) {
+      (a || []).forEach(function (x) {
+        var k = mgCanon(x);
+        c[k] = (c[k] || 0) + 1;
+      });
+    }
+    count(b, cb);
+    count(l, cl);
+    count(r, cr);
+    var want = {};
+    Object.keys(cl).concat(Object.keys(cr)).forEach(function (k) {
+      var L = cl[k] || 0, R = cr[k] || 0, B = cb[k] || 0;
+      want[k] = b ? Math.max(0, L + R - B) : Math.max(L, R);
+    });
+    var used = {}, out = [];
+    [l, r].forEach(function (arr) {
+      (arr || []).forEach(function (x) {
+        var k = mgCanon(x);
+        var cap = x !== null && typeof x === "object" ? want[k] : Math.min(1, want[k]);
+        used[k] = used[k] || 0;
+        if (used[k] < cap) {
+          used[k]++;
+          out.push(mgClone(x));
+        }
+      });
+    });
+    return out;
+  }
+
+  function mgIds(b, l, r, nl, im) {
+    im = im || mgVal;
+    var bm = {}, lm = {}, rm = {}, seen = {}, out = [], maxId = 0;
+    (b || []).forEach(function (x) { if (mgHasId(x)) bm[x.id] = x; });
+    l.forEach(function (x) { lm[x.id] = x; });
+    r.forEach(function (x) { rm[x.id] = x; });
+    l.concat(r).forEach(function (x) { if (typeof x.id === "number" && x.id > maxId) maxId = x.id; });
+    l.concat(r).forEach(function (x) {
+      var id = x.id;
+      if (seen[id]) return;
+      seen[id] = true;
+      var li = lm[id], ri = rm[id], bi = bm[id];
+      if (li && ri) {
+        if (!bi && mgCanon(li) !== mgCanon(ri)) {
+          // two different items were created with the same id on each device: keep both
+          out.push(mgClone(li));
+          var copy = mgClone(ri);
+          copy.id = typeof id === "number" ? ++maxId : String(id) + "-r";
+          out.push(copy);
+        } else {
+          out.push(im(bi, li, ri, nl));
+        }
+      } else if (li) {
+        if (!(bi && mgCanon(bi) === mgCanon(li))) out.push(mgClone(li));
+      } else if (!(bi && mgCanon(bi) === mgCanon(ri))) {
+        out.push(mgClone(ri));
+      }
+    });
+    return out;
+  }
+
+  // Three-way merge of any JSON value: b = last synced, l = this device, r = Google Drive.
+  function mgVal(b, l, r, nl) {
+    if (mgCanon(l) === mgCanon(r)) return mgClone(l);
+    if (b !== undefined && mgCanon(b) === mgCanon(l)) return mgClone(r);
+    if (b !== undefined && mgCanon(b) === mgCanon(r)) return mgClone(l);
+    if (l === undefined) return mgClone(r);
+    if (r === undefined) return mgClone(l);
+    if (mgObj(l) && mgObj(r)) {
+      var bb = mgObj(b) ? b : {};
+      var out = {}, seen = {};
+      Object.keys(l).concat(Object.keys(r)).forEach(function (k) {
+        if (seen[k]) return;
+        seen[k] = true;
+        var v = mgVal(bb[k], l[k], r[k], nl);
+        if (v !== undefined) out[k] = v;
+      });
+      return out;
+    }
+    if (Array.isArray(l) && Array.isArray(r)) {
+      var ba = Array.isArray(b) ? b : undefined;
+      var all = l.concat(r);
+      if (all.length && all.every(mgHasId)) return mgIds(ba, l, r, nl);
+      return mgMulti(ba, l, r);
+    }
+    return mgClone(nl ? l : r);
+  }
+
+  function mgWorkouts(b, l, r) {
+    b = mgObj(b) ? b : undefined;
+    l = mgObj(l) ? l : {};
+    r = mgObj(r) ? r : {};
+    var out = {}, seen = {};
+    function key(e) { return e.muscle + "\u0000" + e.exercise; }
+    function index(day) {
+      var m = {};
+      (Array.isArray(day) ? day : []).forEach(function (e) { if (e && Array.isArray(e.sets)) m[key(e)] = e; });
+      return m;
+    }
+    Object.keys(l).concat(Object.keys(r)).forEach(function (date) {
+      if (seen[date]) return;
+      seen[date] = true;
+      var bi = index(b && b[date]), li = index(l[date]), ri = index(r[date]);
+      var ks = {}, day = [];
+      (Array.isArray(l[date]) ? l[date] : []).concat(Array.isArray(r[date]) ? r[date] : []).forEach(function (e) {
+        if (!e || !Array.isArray(e.sets)) return;
+        var k = key(e);
+        if (ks[k]) return;
+        ks[k] = true;
+        var sets = mgMulti(b ? (bi[k] ? bi[k].sets : []) : undefined, li[k] ? li[k].sets : [], ri[k] ? ri[k].sets : []);
+        if (sets.length) day.push({ muscle: e.muscle, exercise: e.exercise, sets: sets });
+      });
+      if (day.length) out[date] = day;
+    });
+    return out;
+  }
+
+  function mgAtomic(b, l, r, nl) {
+    if (mgCanon(l) === mgCanon(r)) return mgClone(l);
+    if (b !== undefined && mgCanon(b) === mgCanon(l)) return mgClone(r);
+    if (b !== undefined && mgCanon(b) === mgCanon(r)) return mgClone(l);
+    return mgClone(nl ? l : r);
+  }
+
+  // Counters that only go up from actions on each device: both changes are kept.
+  // If both devices moved by exactly the same amount it was most likely the same action.
+  function mgDelta(b, l, r) {
+    var dl = l - b, dr = r - b;
+    return b + (dl === dr ? dl : dl + dr);
+  }
+
+  function mgBothChanged(b, l, r) {
+    return typeof b === "number" && typeof l === "number" && typeof r === "number" && l !== b && r !== b;
+  }
+
+  function mgSplitPool(p, needFn) {
+    var lv = 1, ex = Math.max(0, p);
+    while (ex >= needFn(lv)) {
+      ex -= needFn(lv);
+      lv++;
+    }
+    return [lv, ex];
+  }
+
+  function mergeStates(base, local, remote) {
+    var nl = (local.updatedAt || 0) >= (remote.updatedAt || 0);
+    var L = mgClone(local), R = mgClone(remote), B = base ? mgClone(base) : null;
+    var out = {}, seen = {};
+
+    Object.keys(L).concat(Object.keys(R)).forEach(function (k) {
+      if (seen[k] || k === "updatedAt") return;
+      seen[k] = true;
+      var b = B ? B[k] : undefined;
+      var v;
+      if (k === "workouts") v = mgWorkouts(b, L[k], R[k]);
+      else if (k === "split") v = mgAtomic(b, L[k], R[k], nl);
+      else if (k === "cdg" && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
+      else v = mgVal(b, L[k], R[k], nl);
+      if (v !== undefined) out[k] = v;
+    });
+
+    if (B && L.rebirths === R.rebirths && L.rebirths === B.rebirths) {
+      var pB = poolXp(B.level, B.exp), pL = poolXp(L.level, L.exp), pR = poolXp(R.level, R.exp);
+      if (pL !== pB && pR !== pB) {
+        var lx = mgSplitPool(mgDelta(pB, pL, pR), need);
+        out.level = lx[0];
+        out.exp = lx[1];
+      }
+      ["total", "doneQ", "doneD", "doneDy", "doneCd", "hCount"].forEach(function (k) {
+        if (mgBothChanged(B[k], L[k], R[k])) out[k] = Math.max(0, mgDelta(B[k], L[k], R[k]));
+      });
+      if (mgObj(B.attrs) && mgObj(B.aexp) && mgObj(L.attrs) && mgObj(R.attrs) && mgObj(L.aexp) && mgObj(R.aexp)) {
+        Object.keys(L.attrs).forEach(function (a) {
+          if (!(a in B.attrs) || !(a in R.attrs)) return;
+          var aB = poolXp(B.attrs[a], B.aexp[a] || 0), aL = poolXp(L.attrs[a], L.aexp[a] || 0), aR = poolXp(R.attrs[a], R.aexp[a] || 0);
+          if (aL !== aB && aR !== aB) {
+            var ax = mgSplitPool(mgDelta(aB, aL, aR), attrNeed);
+            out.attrs[a] = ax[0];
+            out.aexp[a] = ax[1];
+          }
+        });
+      }
+      if (mgObj(B.log) && mgObj(L.log) && mgObj(R.log)) {
+        Object.keys(L.log).forEach(function (d) {
+          if (mgBothChanged(B.log[d], L.log[d], R.log[d])) out.log[d] = Math.max(0, mgDelta(B.log[d], L.log[d], R.log[d]));
+        });
+      }
+    }
+
+    out.updatedAt = Math.max(Date.now(), (L.updatedAt || 0) + 1, (R.updatedAt || 0) + 1);
+    return out;
+  }
+
+
   function pushLocal(id, interactive, prev, force) {
     if (!S.updatedAt) {
       S.updatedAt = Date.now();
@@ -6383,6 +6642,7 @@
       })
       .then(function (nid) {
         syncSet({ base: snap.updatedAt, fileId: nid || id });
+        snapSave(snap);
       });
   }
 
@@ -6394,6 +6654,7 @@
     S = remote;
     persistRaw();
     syncSet({ base: remote.updatedAt });
+    snapSave(remote);
     toast("[SYSTEM] Loaded your latest progress from Google Drive");
     render();
   }
@@ -6434,6 +6695,28 @@
     });
   }
 
+  // Both devices changed since the last sync: combine the two instead of picking one.
+  function mergeBoth(id, remote, base, interactive) {
+    var merged = null;
+    try {
+      merged = normalize(mergeStates(base, S, remote));
+      if (!valid(merged)) merged = null;
+    } catch (e) {
+      merged = null;
+    }
+    if (!merged) return askConflict(id, remote, interactive);
+
+    try {
+      localStorage.setItem(SYNC_BACKUP_KEY, JSON.stringify(S));
+    } catch (e) {}
+
+    S = merged;
+    persistRaw();
+    toast("[SYSTEM] Combined the changes from both devices");
+    render();
+    return pushLocal(id, interactive, remote, true);
+  }
+
   function reconcile(id, remote, interactive) {
     if (!valid(remote)) throw new Error("bad");
 
@@ -6445,13 +6728,18 @@
 
     if (r === l) {
       syncSet({ base: l, fileId: id });
+      snapSave(S);
       return Promise.resolve();
     }
 
     var remoteChanged = r > base;
     var localChanged = l > base && !(base === 0 && pristine());
 
-    if (remoteChanged && localChanged) return askConflict(id, remote, interactive);
+    if (remoteChanged && localChanged) {
+      var sn = snapLoad();
+      if (sn && sn.updatedAt === base) return mergeBoth(id, remote, sn, interactive);
+      return askConflict(id, remote, interactive);
+    }
     if (remoteChanged) {
       pullRemote(remote);
       return Promise.resolve();
@@ -7278,7 +7566,7 @@
         id: c.id,
         t: c.t,
         floors: c.floors.map(function (f) {
-          return { t: f.t, done: f.done };
+          return { t: f.t, done: f.done, xp: f.xp };
         })
       };
       sfx("tick");
@@ -7322,13 +7610,27 @@
       var i = +p[1];
       if (!c || !c.floors[i] || c.floors[i].done || cdFloorsDone(c) !== i) return;
       c.floors[i].done = true;
-      if (cdFloorsDone(c) === c.floors.length) {
+      c.floors[i].xp = CD_FLOOR_XP;
+      var xp = CD_FLOOR_XP;
+      var finished = cdFloorsDone(c) === c.floors.length;
+      if (finished) {
         c.doneOn = today();
-        toast("[DUNGEON CLEARED] " + c.t);
-        overlay("★", "DUNGEON CLEARED", c.t);
+        if (!c.counted) {
+          c.counted = true;
+          S.doneCd++;
+        }
+        if (!c.bonus) {
+          c.bonus = cdBonus(c);
+          xp += c.bonus;
+        }
+      }
+      var ups = gain(xp);
+      if (finished) {
+        toast("[DUNGEON CLEARED] " + c.t + " · +" + xp + " EXP");
+        if (!ups) overlay("★", "DUNGEON CLEARED", c.t);
         sfx("clear");
       } else {
-        toast("[SYSTEM] Floor " + (i + 1) + " cleared. Floor " + (i + 2) + " is open.");
+        toast("[SYSTEM] Floor " + (i + 1) + " cleared · +" + xp + " EXP. Floor " + (i + 2) + " is open.");
         sfx("accept");
       }
       save();
@@ -7340,8 +7642,20 @@
       var c = findCd(+p[0]);
       var i = +p[1];
       if (!c || !c.floors[i] || !c.floors[i].done || cdFloorsDone(c) !== i + 1) return;
+      var back = c.floors[i].xp || 0;
+      if (cdFloorsDone(c) === c.floors.length) {
+        back += c.bonus || 0;
+        c.bonus = 0;
+        if (c.counted) {
+          c.counted = false;
+          S.doneCd = Math.max(0, S.doneCd - 1);
+        }
+      }
       c.floors[i].done = false;
+      delete c.floors[i].xp;
       delete c.doneOn;
+      if (back) lose(back);
+      toast("[SYSTEM] Floor restored" + (back ? " · -" + back + " EXP" : ""));
       sfx("undo");
       save();
       render();
