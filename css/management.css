@@ -1319,3 +1319,30 @@ nav a.sep {
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 10px;
 }
+
+.fd-chip.on {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: var(--cy);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+}
+
+.fd-sel {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bd);
+}
+
+.fd-selbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bd);
+}
+
+.fd-selbar b {
+  color: var(--cy);
+  font-size: 13px;
+}
