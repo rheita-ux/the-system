@@ -1140,6 +1140,182 @@ nav a.sep {
   grid-column: 1 / -1;
 }
 
+/* tab strip must span the whole row on grid pages (Attributes, Arise, ...) */
 .subtabs {
   grid-column: 1 / -1;
+}
+
+/* Food tracker */
+.fd-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.fd-date b {
+  flex: 1;
+  text-align: center;
+  font-size: 15px;
+}
+
+.fd-row + .fd-row {
+  margin-top: 14px;
+}
+
+.fd-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+.fd-top b {
+  color: var(--cy);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fd-claim {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fd-claim small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.fd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fd-form input,
+.fd-form select {
+  width: 100%;
+}
+
+.fd-nums {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.fd-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.fd-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  background: rgba(17, 29, 48, 0.85);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  color: var(--tx);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: 0.15s;
+}
+
+.fd-chip:hover {
+  border-color: var(--cy);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
+}
+
+.fd-chip b {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.fd-chip small {
+  color: var(--tx2);
+  font-size: 11px;
+}
+
+.fd-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--bd);
+}
+
+.fd-entry:first-of-type {
+  border-top: 0;
+}
+
+.lbl + .fd-entry {
+  border-top: 0;
+}
+
+.fd-en {
+  flex: 1;
+  min-width: 0;
+}
+
+.fd-en b {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.fd-en small {
+  color: var(--tx2);
+  font-size: 12px;
+}
+
+.fd-q {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fd-q b {
+  min-width: 34px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.fd-tab {
+  padding: 7px 14px;
+  background: none;
+  border: 1px solid var(--bd);
+  border-radius: 999px;
+  color: var(--tx2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.fd-tab.on {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: var(--cy);
+}
+
+.fd-bmi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.fd-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
 }
