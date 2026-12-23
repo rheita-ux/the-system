@@ -985,3 +985,157 @@ dialog.m-dlg::backdrop {
 .cd-addf {
   align-self: flex-start;
 }
+
+/* Cleaner sidebar */
+nav a.sys {
+  padding: 8px 12px;
+  color: var(--mu);
+  font-size: 13px;
+}
+
+nav a.sys:hover,
+nav a.sys.on {
+  color: var(--tx);
+}
+
+nav a.sys.on {
+  color: var(--cy);
+}
+
+nav a.sep {
+  margin-top: 14px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top-color: var(--bd);
+}
+
+/* Tabs for grouped pages (Challenges, Hunter) */
+.subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.subtabs a {
+  padding: 7px 14px;
+  border: 1px solid var(--bd);
+  border-radius: 999px;
+  color: var(--tx2);
+  font-size: 13px;
+  text-decoration: none;
+  transition: 0.15s;
+}
+
+.subtabs a:hover {
+  color: var(--tx);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.subtabs a.on {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: var(--cy);
+}
+
+.subtabs a.gold {
+  color: #FACC15;
+}
+
+.subtabs a.gold.on {
+  background: rgba(250, 204, 21, 0.12);
+  border-color: rgba(250, 204, 21, 0.5);
+}
+
+/* Today card on the dashboard */
+.td-sec {
+  padding: 10px 0;
+  border-top: 1px solid var(--bd);
+}
+
+.td-sec:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.td-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  color: var(--tx2);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.td-h b {
+  color: var(--cy);
+  font-size: 13px;
+}
+
+.td-line {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
+.td-ck {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 0;
+  background: none;
+  border: 0;
+  color: var(--tx);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.td-ok {
+  color: var(--ok);
+  font-size: 13px;
+}
+
+.td-more {
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  color: var(--cy);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Softer, quieter cards */
+.card {
+  border-color: rgba(30, 48, 74, 0.9);
+}
+
+.lbl {
+  opacity: 0.85;
+}
+
+.td .lbl + .td-sec {
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (min-width: 761px) {
+  .p-dashboard {
+    grid-auto-flow: row dense;
+  }
+
+  .p-dashboard .td {
+    grid-column: 1 / -1;
+  }
+
+  .p-dashboard > .fold {
+    grid-column: 1;
+  }
+}
+
+.p-dashboard .grid > .fold {
+  grid-column: 1 / -1;
+}
