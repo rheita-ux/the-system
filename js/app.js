@@ -4,6 +4,21 @@
   var KEY = "soloSystem.v1";
   var DAY_MS = 864e5;
 
+  var FOOD_XP = 20;
+  var FOOD_MAX = 300;
+  var FOOD_ACT = [
+    [1.2, "Sedentary (little or no exercise)"],
+    [1.375, "Light (training 1 to 3 days a week)"],
+    [1.55, "Moderate (3 to 5 days a week)"],
+    [1.725, "Very active (6 to 7 days a week)"],
+    [1.9, "Extra active (hard training twice a day)"]
+  ];
+  var FOOD_GOALS = [
+    ["lose", "Lose fat"],
+    ["maintain", "Maintain weight"],
+    ["gain", "Build muscle"]
+  ];
+
   var CD_FLOORS = 30;
   var CD_MAX = 30;
   var CD_FLOOR_XP = 10;
@@ -233,6 +248,7 @@
   var hbMonth = null;
   function hbHome() {
     hbAdd = hbEdit = hbSlot = hbSel = hbMonth = null;
+    foodHome();
   }
   window.SystemUI = { toast: function (m) { toast(m); }, sfx: function (n) { sfx(n); } };
   var tagFilter = null;
@@ -1040,13 +1056,296 @@
     return html + "</div>";
   }
 
+  var foodView = "log";
+  var foodDate = "";
+  var foodForm = null;
+
+  function foodHome() {
+    foodView = "log";
+    foodDate = "";
+    foodForm = null;
+  }
+
+  function num1(v) {
+    return Math.round(v * 10) / 10;
+  }
+
+  function foodLog(date) {
+    return S.food.log[date] || [];
+  }
+
+  function foodTotals(date) {
+    var t = { cal: 0, p: 0, c: 0 };
+    foodLog(date).forEach(function (e) {
+      t.cal += e.cal * e.q;
+      t.p += e.p * e.q;
+      t.c += e.c * e.q;
+    });
+    return { cal: Math.round(t.cal), p: num1(t.p), c: num1(t.c) };
+  }
+
+  function foodMet(date) {
+    var tg = S.food.target;
+    if (!tg) return false;
+    var t = foodTotals(date);
+    return t.cal >= tg.cal * 0.9 && t.cal <= tg.cal * 1.1 && t.p >= tg.p * 0.9;
+  }
+
+  function foodCalc(pf) {
+    var bmi = pf.w / Math.pow(pf.h / 100, 2);
+    var bmr = 10 * pf.w + 6.25 * pf.h - 5 * pf.age + (pf.sex === "m" ? 5 : -161);
+    var tdee = bmr * pf.act;
+    var cal = pf.goal === "lose" ? tdee - 500 : pf.goal === "gain" ? tdee + 300 : tdee;
+    cal = Math.max(1200, Math.round(cal / 10) * 10);
+    var p = Math.round(pf.w * (pf.goal === "lose" ? 2 : 1.8));
+    var fat = Math.round((cal * 0.25) / 9);
+    var c = Math.max(0, Math.round((cal - p * 4 - fat * 9) / 4));
+    return { bmi: num1(bmi), bmr: Math.round(bmr), tdee: Math.round(tdee), cal: cal, p: p, c: c, fat: fat };
+  }
+
+  function bmiLabel(b) {
+    return b < 18.5 ? "Underweight" : b < 25 ? "Normal weight" : b < 30 ? "Overweight" : "Obese";
+  }
+
+  function foodBar(label, val, goal, unit) {
+    var pct = goal ? Math.min(100, Math.round((val / goal) * 100)) : 0;
+    return (
+      '<div class="fd-row"><div class="fd-top"><span>' + label + '</span><b class="mono">' + val + (goal ? " / " + goal : "") + " " + unit + "</b></div>" +
+      '<span class="gbar"><i style="width: ' + pct + '%"></i></span></div>'
+    );
+  }
+
+  function foodFormHtml() {
+    var f = foodForm;
+    return (
+      '<div class="card fd-form">' +
+        '<span class="lbl">' + (f.id ? "Edit saved food" : "New food") + "</span>" +
+        '<label><span class="lbl">Name</span><input id="fdN" type="text" maxlength="40" placeholder="e.g. Chicken breast 100 g" value="' + esc(f.n) + '"></label>' +
+        '<div class="fd-nums">' +
+          '<label><span class="lbl">Calories</span><input id="fdCal" type="number" inputmode="decimal" min="0" max="5000" step="1" value="' + esc(f.cal) + '"></label>' +
+          '<label><span class="lbl">Protein (g)</span><input id="fdP" type="number" inputmode="decimal" min="0" max="500" step="0.1" value="' + esc(f.p) + '"></label>' +
+          '<label><span class="lbl">Carbs (g)</span><input id="fdC" type="number" inputmode="decimal" min="0" max="500" step="0.1" value="' + esc(f.c) + '"></label>' +
+        "</div>" +
+        '<p class="m-muted" style="margin: 0">Values for one serving. It is saved so you can log it again with one tap.</p>' +
+        '<div class="row">' +
+          (f.id
+            ? '<button class="btn" data-fsave="edit">Save changes</button>'
+            : '<button class="btn" data-fsave="log">Save and log</button><button class="btn" data-fsave="only">Save only</button>') +
+          '<button class="btn" data-fcancel="1">Cancel</button>' +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function foodLogHtml() {
+    var date = foodDate || today();
+    var isToday = date === today();
+    var tg = S.food.target;
+    var t = foodTotals(date);
+    var paid = S.food.paid[date];
+    var saved = S.food.foods.slice().sort(function (a, b) {
+      return a.n.toLowerCase() < b.n.toLowerCase() ? -1 : 1;
+    });
+
+    var html =
+      '<div class="fd-date">' +
+        '<button class="btn sm" data-fdate="-1" aria-label="Previous day">‹</button>' +
+        "<b>" + dayLabel(date, { weekday: "long", month: "long", day: "numeric" }) + (isToday ? " · Today" : "") + "</b>" +
+        '<button class="btn sm" data-fdate="1" aria-label="Next day"' + (isToday ? " disabled" : "") + ">›</button>" +
+      "</div>";
+
+    html +=
+      '<div class="card">' +
+        (tg
+          ? foodBar("Calories", t.cal, tg.cal, "kcal") + foodBar("Protein", t.p, tg.p, "g") + foodBar("Carbs", t.c, tg.c, "g")
+          : foodBar("Calories", t.cal, 0, "kcal") + foodBar("Protein", t.p, 0, "g") + foodBar("Carbs", t.c, 0, "g") +
+            '<p class="m-muted" style="margin: 10px 0 0">No daily targets yet. Open Calculator to get yours.</p>') +
+      "</div>";
+
+    if (tg) {
+      var met = foodMet(date);
+      html +=
+        '<div class="card fd-claim">' +
+          "<div>" +
+            '<b>' + (paid ? "Reward claimed · +" + paid + " EXP" : "Daily food reward · +" + FOOD_XP + " EXP") + "</b>" +
+            '<small class="m-muted">Calories within 10% of your target and at least 90% of your protein.</small>' +
+          "</div>" +
+          (paid
+            ? '<button class="btn sm" data-funclaim="' + date + '">Undo</button>'
+            : '<button class="btn sm" data-fclaim="' + date + '"' + (met ? "" : " disabled") + ">Claim</button>") +
+        "</div>";
+    }
+
+    if (foodForm) html += foodFormHtml();
+
+    html +=
+      '<div class="card">' +
+        '<div class="row" style="justify-content: space-between; margin-bottom: 8px">' +
+          '<span class="lbl">Saved foods · tap to log</span>' +
+          '<button class="btn sm hb-plus" data-fnew="1" aria-label="New food">+</button>' +
+        "</div>" +
+        (saved.length
+          ? '<div class="fd-chips">' +
+              saved.map(function (f) {
+                return '<button class="fd-chip" data-fpick="' + f.id + '"><b>' + esc(f.n) + "</b><small>" + f.cal + " kcal · P " + f.p + " · C " + f.c + "</small></button>";
+              }).join("") +
+            "</div>"
+          : '<p class="m-muted" style="margin: 0">No saved foods yet. Tap + to add your first one.</p>') +
+      "</div>";
+
+    var log = foodLog(date);
+    html +=
+      '<div class="card">' +
+        '<div class="lbl" style="margin-bottom: 6px">Eaten</div>' +
+        (log.length
+          ? log.map(function (e) {
+              return (
+                '<div class="fd-entry">' +
+                  '<div class="fd-en"><b>' + esc(e.n) + "</b><small>" + Math.round(e.cal * e.q) + " kcal · P " + num1(e.p * e.q) + " · C " + num1(e.c * e.q) + "</small></div>" +
+                  '<span class="fd-q"><button class="m-x" data-fq="' + e.id + ':-1" aria-label="Less">−</button><b class="mono">×' + e.q + '</b><button class="m-x" data-fq="' + e.id + ':1" aria-label="More">+</button></span>' +
+                  '<button class="m-x" data-fdel="' + e.id + '" aria-label="Remove ' + esc(e.n) + '">✕</button>' +
+                "</div>"
+              );
+            }).join("")
+          : '<p class="m-muted" style="margin: 0">Nothing logged yet.</p>') +
+      "</div>";
+
+    if (saved.length) {
+      html +=
+        '<details class="fold" data-fold="fdmg"' + (foodOpenMg() ? " open" : "") + "><summary>Manage saved foods (" + saved.length + ")</summary>" +
+          '<div class="card">' +
+            saved.map(function (f) {
+              return (
+                '<div class="fd-entry"><div class="fd-en"><b>' + esc(f.n) + "</b><small>" + f.cal + " kcal · P " + f.p + " · C " + f.c + "</small></div>" +
+                '<button class="m-x" data-fedit="' + f.id + '" aria-label="Edit ' + esc(f.n) + '">✎</button>' +
+                '<button class="m-x" data-fremove="' + f.id + '" aria-label="Delete ' + esc(f.n) + '">✕</button></div>'
+              );
+            }).join("") +
+          "</div>" +
+        "</details>";
+    }
+
+    return html;
+  }
+
+  function foodOpenMg() {
+    return !!foldOpen.fdmg;
+  }
+
+  function foodCalcHtml() {
+    var pf = S.food.profile || { sex: "m", age: "", h: "", w: "", act: 1.55, goal: "maintain" };
+    var tg = S.food.target;
+    var res = S.food.profile ? foodCalc(S.food.profile) : null;
+
+    return (
+      '<div class="card fd-form">' +
+        '<span class="lbl">Your body and goal</span>' +
+        '<div class="fd-nums">' +
+          '<label><span class="lbl">Sex</span><select id="fcS"><option value="m"' + (pf.sex === "m" ? " selected" : "") + '>Male</option><option value="f"' + (pf.sex === "f" ? " selected" : "") + ">Female</option></select></label>" +
+          '<label><span class="lbl">Age</span><input id="fcA" type="number" inputmode="numeric" min="14" max="100" value="' + esc(pf.age) + '"></label>' +
+          '<label><span class="lbl">Height (cm)</span><input id="fcH" type="number" inputmode="decimal" min="100" max="250" value="' + esc(pf.h) + '"></label>' +
+          '<label><span class="lbl">Weight (kg)</span><input id="fcW" type="number" inputmode="decimal" min="25" max="300" step="0.1" value="' + esc(pf.w) + '"></label>' +
+        "</div>" +
+        '<label><span class="lbl">Activity</span><select id="fcAct">' +
+          FOOD_ACT.map(function (a) {
+            return '<option value="' + a[0] + '"' + (a[0] === pf.act ? " selected" : "") + ">" + a[1] + "</option>";
+          }).join("") +
+        "</select></label>" +
+        '<label><span class="lbl">Goal</span><select id="fcG">' +
+          FOOD_GOALS.map(function (g) {
+            return '<option value="' + g[0] + '"' + (g[0] === pf.goal ? " selected" : "") + ">" + g[1] + "</option>";
+          }).join("") +
+        "</select></label>" +
+        '<div class="row"><button class="btn" data-fcalc="1">Calculate and save targets</button></div>' +
+      "</div>" +
+
+      (res && tg
+        ? '<div class="card">' +
+            '<div class="fd-bmi"><div><span class="lbl">BMI</span><div class="big" style="font-size: 36px">' + res.bmi + "</div></div>" +
+            "<b>" + bmiLabel(res.bmi) + "</b></div>" +
+            '<div class="fd-targets">' +
+              '<div class="stat"><span class="lbl">Calories / day</span><b>' + tg.cal + "</b></div>" +
+              '<div class="stat"><span class="lbl">Protein / day</span><b>' + tg.p + " g</b></div>" +
+              '<div class="stat"><span class="lbl">Carbs / day</span><b>' + tg.c + " g</b></div>" +
+            "</div>" +
+            '<p class="m-muted" style="margin: 12px 0 0">' +
+              "Resting burn about " + res.bmr + " kcal, daily burn about " + res.tdee + " kcal. Fat is about " + tg.fat + " g to fill the rest. " +
+              "Protein is " + (S.food.profile.goal === "lose" ? "2.0" : "1.8") + " g per kg of body weight." +
+            "</p>" +
+            '<p class="m-muted" style="margin: 8px 0 0">These are estimates (Mifflin-St Jeor). BMI uses the standard WHO ranges and does not account for muscle, so it can read high for lifters.</p>' +
+          "</div>"
+        : "")
+    );
+  }
+
+  function foodHtml() {
+    return (
+      '<div class="subtabs" style="margin-top: -4px">' +
+        '<button class="fd-tab' + (foodView === "log" ? " on" : "") + '" data-fview="log">Log</button>' +
+        '<button class="fd-tab' + (foodView === "calc" ? " on" : "") + '" data-fview="calc">Calculator</button>' +
+      "</div>" +
+      (foodView === "calc" ? foodCalcHtml() : foodLogHtml())
+    );
+  }
+
+  function foodSaveForm(mode) {
+    var n = $("fdN").value.trim();
+    var cal = parseFloat($("fdCal").value);
+    var p = parseFloat($("fdP").value);
+    var c = parseFloat($("fdC").value);
+    if (!n) return toast("[ERROR] Enter the food name.");
+    if (isNaN(cal) || cal < 0 || cal > 5000) return toast("[ERROR] Enter calories between 0 and 5000.");
+    if (isNaN(p) || p < 0 || p > 500) return toast("[ERROR] Enter protein in grams (0 to 500).");
+    if (isNaN(c) || c < 0 || c > 500) return toast("[ERROR] Enter carbs in grams (0 to 500).");
+    cal = Math.round(cal);
+    p = num1(p);
+    c = num1(c);
+
+    var F = S.food;
+    var food = null;
+    if (foodForm.id) {
+      food = F.foods.filter(function (f) { return f.id === foodForm.id; })[0];
+    } else {
+      food = F.foods.filter(function (f) { return f.n.toLowerCase() === n.toLowerCase(); })[0];
+    }
+    if (food) {
+      food.n = n; food.cal = cal; food.p = p; food.c = c;
+    } else {
+      if (F.foods.length >= FOOD_MAX) return toast("[ERROR] Saved food limit reached (" + FOOD_MAX + ").");
+      food = { id: F.nextF++, n: n, cal: cal, p: p, c: c };
+      F.foods.push(food);
+    }
+
+    if (mode === "log") foodAddEntry(food);
+    foodForm = null;
+    sfx("accept");
+    toast(mode === "log" ? "[SYSTEM] Saved and logged " + n : "[SYSTEM] Food saved");
+    save();
+    render();
+  }
+
+  function foodAddEntry(food) {
+    var F = S.food;
+    var date = foodDate || today();
+    if (!F.log[date]) F.log[date] = [];
+    var same = F.log[date].filter(function (e) {
+      return e.fid === food.id;
+    })[0];
+    if (same && same.q < 20) {
+      same.q = Math.round((same.q + 1) * 100) / 100;
+      return;
+    }
+    F.log[date].push({ id: F.nextL++, fid: food.id, n: food.n, cal: food.cal, p: food.p, c: food.c, q: 1 });
+  }
+
   function mgmtMenuHtml() {
     var total = habitsOn(today()).length;
     var blocks = [
       ["workout", "Workout", "Calendar, split plan and sets", ""],
       ["muscles", "Muscles", "Rank and level for each muscle", ""],
       ["money", "Money", "Wallets, budget and spending", ""],
-      ["habits", "Habits", "Calendar, morning, afternoon and evening", total ? habitsToday() + " / " + total + " today" : ""]
+      ["habits", "Habits", "Calendar, morning, afternoon and evening", total ? habitsToday() + " / " + total + " today" : ""],
+      ["food", "Food", "Log meals, BMI and daily calorie, protein and carb targets", S.food.target ? foodTotals(today()).cal + " / " + S.food.target.cal + " kcal today" : ""]
     ];
     return (
       '<div class="mg-grid">' +
@@ -2418,6 +2717,61 @@
     if (typeof s.nextCd !== "number" || s.nextCd <= maxCd) s.nextCd = maxCd + 1;
     s.doneCd = typeof s.doneCd === "number" && s.doneCd > 0 ? Math.floor(s.doneCd) : 0;
 
+    var fd = s.food && typeof s.food === "object" && !Array.isArray(s.food) ? s.food : {};
+    var fnum = function (v, lo, hi, dp) {
+      v = typeof v === "number" && isFinite(v) ? v : 0;
+      v = Math.min(hi, Math.max(lo, v));
+      return dp ? Math.round(v * 10) / 10 : Math.round(v);
+    };
+    var maxF = 0;
+    fd.foods = (Array.isArray(fd.foods) ? fd.foods : [])
+      .filter(function (f) {
+        return f && typeof f.id === "number" && typeof f.n === "string" && f.n.trim();
+      })
+      .slice(0, FOOD_MAX)
+      .map(function (f) {
+        if (f.id > maxF) maxF = f.id;
+        return { id: f.id, n: f.n.trim().slice(0, 40), cal: fnum(f.cal, 0, 5000), p: fnum(f.p, 0, 500, 1), c: fnum(f.c, 0, 500, 1) };
+      });
+    if (typeof fd.nextF !== "number" || fd.nextF <= maxF) fd.nextF = maxF + 1;
+    var maxL = 0;
+    var flog = fd.log && typeof fd.log === "object" && !Array.isArray(fd.log) ? fd.log : {};
+    fd.log = {};
+    Object.keys(flog).forEach(function (d) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Array.isArray(flog[d])) return;
+      var list = flog[d]
+        .filter(function (e) {
+          return e && typeof e.id === "number" && typeof e.n === "string";
+        })
+        .map(function (e) {
+          if (e.id > maxL) maxL = e.id;
+          var q = typeof e.q === "number" && e.q > 0 ? Math.min(20, Math.round(e.q * 100) / 100) : 1;
+          return { id: e.id, fid: typeof e.fid === "number" ? e.fid : 0, n: e.n.slice(0, 40), cal: fnum(e.cal, 0, 5000), p: fnum(e.p, 0, 500, 1), c: fnum(e.c, 0, 500, 1), q: q };
+        });
+      if (list.length) fd.log[d] = list;
+    });
+    if (typeof fd.nextL !== "number" || fd.nextL <= maxL) fd.nextL = maxL + 1;
+    var fpaid = fd.paid && typeof fd.paid === "object" && !Array.isArray(fd.paid) ? fd.paid : {};
+    fd.paid = {};
+    Object.keys(fpaid).forEach(function (d) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && typeof fpaid[d] === "number" && fpaid[d] > 0) fd.paid[d] = Math.floor(fpaid[d]);
+    });
+    var pf = fd.profile;
+    if (pf && typeof pf === "object" && typeof pf.age === "number" && typeof pf.h === "number" && typeof pf.w === "number") {
+      pf.sex = pf.sex === "f" ? "f" : "m";
+      pf.act = FOOD_ACT.some(function (a) { return a[0] === pf.act; }) ? pf.act : 1.55;
+      pf.goal = ["lose", "maintain", "gain"].indexOf(pf.goal) >= 0 ? pf.goal : "maintain";
+      fd.profile = { sex: pf.sex, age: pf.age, h: pf.h, w: pf.w, act: pf.act, goal: pf.goal };
+    } else {
+      fd.profile = null;
+    }
+    var tg = fd.target;
+    fd.target =
+      tg && typeof tg.cal === "number" && typeof tg.p === "number" && typeof tg.c === "number"
+        ? { cal: fnum(tg.cal, 0, 10000), p: fnum(tg.p, 0, 1000), c: fnum(tg.c, 0, 2000), fat: fnum(tg.fat, 0, 1000) }
+        : null;
+    s.food = fd;
+
     delete s.points;
     return s;
   }
@@ -2924,6 +3278,13 @@
       rows +=
         '<div class="td-sec"><div class="td-h"><span>Rank-up trial</span><b class="mono">' + dn + " / " + tr.steps.length + '</b></div>' +
         '<a class="btn sm" href="#dungeons" style="text-decoration: none">View</a></div>';
+    }
+
+    if (S.food.target) {
+      var ft = foodTotals(t);
+      rows +=
+        '<div class="td-sec"><div class="td-h"><span>Food</span><button class="btn sm" data-tdgo="food">Open</button></div>' +
+        '<div class="td-line">' + ft.cal + " / " + S.food.target.cal + " kcal · protein " + ft.p + " / " + S.food.target.p + " g</div></div>";
     }
 
     if (!rows) return "";
@@ -5396,12 +5757,13 @@
 
   var pages = {
     management: function () {
-      var names = { workout: "Workout", muscles: "Muscles", money: "Money", habits: "Habits" };
+      var names = { workout: "Workout", muscles: "Muscles", money: "Money", habits: "Habits", food: "Food" };
       if (!names[mgmtTab]) return mgmtMenuHtml();
       var body =
         mgmtTab === "money" ? pages.money() :
         mgmtTab === "muscles" ? '<div id="mu"></div>' :
         mgmtTab === "habits" ? habitsHtml() :
+        mgmtTab === "food" ? foodHtml() :
         '<div id="wk"></div>';
       if (mgmtTab === "habits" && hbSlot) return body;
       return (
@@ -7321,6 +7683,131 @@
 
   function wire() {
     var v = $("view");
+
+    onEach(v, "[data-fview]", function (b) {
+      foodView = b.dataset.fview;
+      foodForm = null;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-fdate]", function (b) {
+      var d = foodDate || today();
+      var p = d.split("-");
+      var nd = new Date(+p[0], +p[1] - 1, +p[2] + +b.dataset.fdate);
+      var key = keyOf(nd);
+      if (key > today()) return;
+      foodDate = key === today() ? "" : key;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-fnew]", function () {
+      foodForm = foodForm && !foodForm.id ? null : { id: 0, n: "", cal: "", p: "", c: "" };
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-fedit]", function (b) {
+      var f = S.food.foods.filter(function (x) { return x.id === +b.dataset.fedit; })[0];
+      if (!f) return;
+      foodForm = { id: f.id, n: f.n, cal: f.cal, p: f.p, c: f.c };
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-fcancel]", function () {
+      foodForm = null;
+      render();
+    });
+
+    onEach(v, "[data-fsave]", function (b) {
+      foodSaveForm(b.dataset.fsave);
+    });
+
+    onEach(v, "[data-fpick]", function (b) {
+      var f = S.food.foods.filter(function (x) { return x.id === +b.dataset.fpick; })[0];
+      if (!f) return;
+      foodAddEntry(f);
+      sfx("accept");
+      save();
+      render();
+    });
+
+    onEach(v, "[data-fq]", function (b) {
+      var p = b.dataset.fq.split(":");
+      var date = foodDate || today();
+      var e = foodLog(date).filter(function (x) { return x.id === +p[0]; })[0];
+      if (!e) return;
+      e.q = Math.round((e.q + (+p[1] > 0 ? 0.5 : -0.5)) * 100) / 100;
+      if (e.q < 0.5) e.q = 0.5;
+      if (e.q > 20) e.q = 20;
+      sfx("tick");
+      save();
+      render();
+    });
+
+    onEach(v, "[data-fdel]", function (b) {
+      var date = foodDate || today();
+      S.food.log[date] = foodLog(date).filter(function (x) { return x.id !== +b.dataset.fdel; });
+      if (!S.food.log[date].length) delete S.food.log[date];
+      sfx("undo");
+      save();
+      render();
+    });
+
+    onEach(v, "[data-fremove]", function (b) {
+      var f = S.food.foods.filter(function (x) { return x.id === +b.dataset.fremove; })[0];
+      if (f && confirm("Delete \u201c" + f.n + "\u201d from your saved foods? Meals already logged are kept.")) {
+        S.food.foods = S.food.foods.filter(function (x) { return x !== f; });
+        save();
+        render();
+      }
+    });
+
+    onEach(v, "[data-fclaim]", function (b) {
+      var d = b.dataset.fclaim;
+      if (S.food.paid[d] || !foodMet(d)) return;
+      S.food.paid[d] = FOOD_XP;
+      var ups = gain(FOOD_XP);
+      toast("[SYSTEM] Food goals met · +" + FOOD_XP + " EXP");
+      sfx(ups ? "clear" : "accept");
+      save();
+      render();
+    });
+
+    onEach(v, "[data-funclaim]", function (b) {
+      var d = b.dataset.funclaim;
+      var xp = S.food.paid[d];
+      if (!xp) return;
+      delete S.food.paid[d];
+      lose(xp);
+      toast("[SYSTEM] Food reward undone · -" + xp + " EXP");
+      sfx("undo");
+      save();
+      render();
+    });
+
+    onEach(v, "[data-fcalc]", function () {
+      var pf = {
+        sex: $("fcS").value === "f" ? "f" : "m",
+        age: parseFloat($("fcA").value),
+        h: parseFloat($("fcH").value),
+        w: parseFloat($("fcW").value),
+        act: parseFloat($("fcAct").value),
+        goal: $("fcG").value
+      };
+      if (!(pf.age >= 14 && pf.age <= 100)) return toast("[ERROR] Enter an age between 14 and 100.");
+      if (!(pf.h >= 100 && pf.h <= 250)) return toast("[ERROR] Enter your height in cm (100 to 250).");
+      if (!(pf.w >= 25 && pf.w <= 300)) return toast("[ERROR] Enter your weight in kg (25 to 300).");
+      S.food.profile = pf;
+      var r = foodCalc(pf);
+      S.food.target = { cal: r.cal, p: r.p, c: r.c, fat: r.fat };
+      toast("[SYSTEM] Targets saved: " + r.cal + " kcal · " + r.p + " g protein · " + r.c + " g carbs");
+      sfx("accept");
+      save();
+      render();
+    });
 
     onEach(v, "[data-tdgo]", function (b) {
       mgGoto = b.dataset.tdgo;
