@@ -3601,7 +3601,9 @@
           esc(q.subs.map(function (s) { return s.t; }).join("\n")) +
         "</textarea>" +
         '<select id="eqd">' + diffOptions(q.d) + "</select>" +
-        '<select id="eqrep">' + repOptions(repOf(q)) + "</select>" +
+        (repOf(q) === "once"
+          ? '<input type="hidden" id="eqrep" value="once">'
+          : '<select id="eqrep">' + repOptions(repOf(q)) + "</select>") +
         dayChecks("eqdays", q.days && q.days.length ? q.days : [todayDow()]) +
         '<div class="attrs">' + attrChecks(attrList(q)) + "</div>" +
         '<label class="chip" id="eqduew">Deadline <input type="date" id="eqdue" value="' + esc(q.due) + '"></label>' +
@@ -5561,7 +5563,12 @@
         return q.done;
       });
 
-      var tabs =
+      var hasRec = S.quests.some(function (q) {
+        return repOf(q) !== "once";
+      });
+      if (!hasRec && questTab !== "all") questTab = "all";
+
+      var tabs = !hasRec ? "" :
         '<div class="tagbar" role="tablist">' +
           '<button class="tag' + (showAll ? " on" : "") + '" role="tab" data-qtab="all">All (' + S.quests.length + ")</button>" +
           REPS.map(function (r) {
@@ -5577,7 +5584,7 @@
         "</div>";
 
       var hints = {
-        all: "Every quest in one list: normal, daily and weekly. Reordering is only available inside each type.",
+        all: hasRec ? "Every quest in one list. Reordering is only available inside each type." : "One-time tasks. Clear a quest once and it moves to Done.",
         once: "Normal quests are one-time tasks. Clear them once and they move to Done quests.",
         daily: "Daily quests come back every day. Complete them for EXP, and they reset at midnight.",
         weekly: "Weekly quests only appear on the days you pick, then reset. Pick one day or several."
@@ -5601,7 +5608,7 @@
           '<form id="qf" class="row">' +
             '<input id="qt" placeholder="New quest" required maxlength="80" style="flex: 1; min-width: 180px">' +
             '<select id="qd">' + diffOptions("easy") + "</select>" +
-            '<select id="qrep">' + repOptions(showAll ? "once" : questTab) + "</select>" +
+            '<input type="hidden" id="qrep" value="once">' +
             '<label class="chip" id="qduew">Deadline <input type="date" id="qdue" min="' + localDay(0) + '"></label>' +
             '<button class="btn">Add quest</button>' +
             dayChecks("qdays", [todayDow()]) +
