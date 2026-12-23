@@ -1126,11 +1126,11 @@
           '<label><span class="lbl">Protein (g)</span><input id="fdP" type="number" inputmode="decimal" min="0" max="500" step="0.1" value="' + esc(f.p) + '"></label>' +
           '<label><span class="lbl">Carbs (g)</span><input id="fdC" type="number" inputmode="decimal" min="0" max="500" step="0.1" value="' + esc(f.c) + '"></label>' +
         "</div>" +
-        '<p class="m-muted" style="margin: 0">Values for one serving. It is saved so you can log it again with one tap.</p>' +
+        '<p class="m-muted" style="margin: 0">Values for one serving. Save it to log it again with one tap, or log it just this once.</p>' +
         '<div class="row">' +
           (f.id
             ? '<button class="btn" data-fsave="edit">Save changes</button>'
-            : '<button class="btn" data-fsave="log">Save and log</button><button class="btn" data-fsave="only">Save only</button>') +
+            : '<button class="btn" data-fsave="log">Save and log</button><button class="btn" data-fsave="once">Log only (don\u2019t save)</button><button class="btn" data-fsave="only">Save only</button>') +
           '<button class="btn" data-fcancel="1">Cancel</button>' +
         "</div>" +
       "</div>"
@@ -1303,6 +1303,17 @@
 
     var F = S.food;
     var food = null;
+
+    if (mode === "once") {
+      foodAddEntry({ id: 0, n: n, cal: cal, p: p, c: c });
+      foodForm = null;
+      sfx("accept");
+      toast("[SYSTEM] Logged " + n + " (not saved)");
+      save();
+      render();
+      return;
+    }
+
     if (foodForm.id) {
       food = F.foods.filter(function (f) { return f.id === foodForm.id; })[0];
     } else {
@@ -1328,9 +1339,11 @@
     var F = S.food;
     var date = foodDate || today();
     if (!F.log[date]) F.log[date] = [];
-    var same = F.log[date].filter(function (e) {
-      return e.fid === food.id;
-    })[0];
+    var same = food.id
+      ? F.log[date].filter(function (e) {
+          return e.fid === food.id;
+        })[0]
+      : null;
     if (same && same.q < 20) {
       same.q = Math.round((same.q + 1) * 100) / 100;
       return;
