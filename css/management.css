@@ -1139,3 +1139,7 @@ nav a.sep {
 .p-dashboard .grid > .fold {
   grid-column: 1 / -1;
 }
+
+.subtabs {
+  grid-column: 1 / -1;
+}
