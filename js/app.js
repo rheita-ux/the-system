@@ -6313,6 +6313,12 @@
 
   var syncOn = syncCfg().enabled === true;
 
+  // Devices synced before the merge feature existed have no snapshot yet. If nothing
+  // changed since their last sync, this state is exactly the shared starting point.
+  try {
+    if (syncOn && !snapLoad() && syncCfg().base && syncCfg().base === S.updatedAt) snapSave(S);
+  } catch (e) {}
+
   function syncText() {
     return { ok: "Synced", busy: "Syncing…", need: "Tap to sync", err: "Sync error" }[syncState] || "";
   }
@@ -6755,12 +6761,13 @@
   function askConflict(id, remote, interactive) {
     return new Promise(function (resolve) {
       var d = openDialog(
-        '<p class="mono">[ SYNC ] This device and Google Drive both changed since the last sync. Which one do you keep?</p>' +
+        '<p class="mono">[ SYNC ] This device and Google Drive both changed since the last sync. Combine keeps everything from both (quests, habits, workouts, dungeons); EXP and level come from the newer copy.</p>' +
         '<p class="mono" style="font-size: 13px; color: var(--tx2)">' +
           "This device: Level " + S.level + " · " + new Date(S.updatedAt).toLocaleString() + "<br>" +
           "Google Drive: Level " + remote.level + " · " + new Date(remote.updatedAt).toLocaleString() +
         "</p>" +
         '<div class="row">' +
+          '<button class="btn" id="cmrg">Combine both</button>' +
           '<button class="btn" id="cdev">Keep this device</button>' +
           '<button class="btn" id="cdrv">Keep Google Drive</button>' +
           '<button class="btn" id="clat">Decide later</button>' +
@@ -6768,6 +6775,10 @@
         false
       );
 
+      $("cmrg").onclick = function () {
+        d.close();
+        resolve(mergeBoth(id, remote, null, interactive));
+      };
       $("cdev").onclick = function () {
         d.close();
         resolve(pushLocal(id, interactive, remote, true));
@@ -6793,7 +6804,11 @@
     } catch (e) {
       merged = null;
     }
-    if (!merged) return askConflict(id, remote, interactive);
+    if (!merged) {
+      if (base) return askConflict(id, remote, interactive);
+      toast("[ERROR] Couldn’t combine the two copies. Nothing was changed.");
+      return Promise.resolve("later");
+    }
 
     try {
       localStorage.setItem(SYNC_BACKUP_KEY, JSON.stringify(S));
