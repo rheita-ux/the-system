@@ -1059,11 +1059,13 @@
   var foodView = "log";
   var foodDate = "";
   var foodForm = null;
+  var foodSel = {};
 
   function foodHome() {
     foodView = "log";
     foodDate = "";
     foodForm = null;
+    foodSel = {};
   }
 
   function num1(v) {
@@ -1181,16 +1183,17 @@
     html +=
       '<div class="card">' +
         '<div class="row" style="justify-content: space-between; margin-bottom: 8px">' +
-          '<span class="lbl">Saved foods · tap to log</span>' +
+          '<span class="lbl">Saved foods · tap to select</span>' +
           '<button class="btn sm hb-plus" data-fnew="1" aria-label="New food">+</button>' +
         "</div>" +
         (saved.length
           ? '<div class="fd-chips">' +
               saved.map(function (f) {
-                return '<button class="fd-chip" data-fpick="' + f.id + '"><b>' + esc(f.n) + "</b><small>" + f.cal + " kcal · P " + f.p + " · C " + f.c + "</small></button>";
+                return '<button class="fd-chip' + (foodSel[f.id] ? " on" : "") + '" data-fpick="' + f.id + '" aria-pressed="' + (foodSel[f.id] ? "true" : "false") + '"><b>' + esc(f.n) + "</b><small>" + f.cal + " kcal · P " + f.p + " · C " + f.c + "</small></button>";
               }).join("") +
             "</div>"
           : '<p class="m-muted" style="margin: 0">No saved foods yet. Tap + to add your first one.</p>') +
+        foodSelHtml() +
       "</div>";
 
     var log = foodLog(date);
@@ -1226,6 +1229,35 @@
     }
 
     return html;
+  }
+
+  function foodSelHtml() {
+    var ids = Object.keys(foodSel);
+    if (!ids.length) return "";
+    var tot = { cal: 0, p: 0, c: 0 };
+    var rows = ids
+      .map(function (id) {
+        var f = S.food.foods.filter(function (x) { return x.id === +id; })[0];
+        if (!f) return "";
+        var q = foodSel[id];
+        tot.cal += f.cal * q;
+        tot.p += f.p * q;
+        tot.c += f.c * q;
+        return (
+          '<div class="fd-entry"><div class="fd-en"><b>' + esc(f.n) + "</b><small>" + Math.round(f.cal * q) + " kcal</small></div>" +
+          '<span class="fd-q"><button class="m-x" data-fselq="' + id + ':-1" aria-label="Less">−</button><b class="mono">×' + q + '</b><button class="m-x" data-fselq="' + id + ':1" aria-label="More">+</button></span>' +
+          '<button class="m-x" data-fselq="' + id + ':0" aria-label="Unselect ' + esc(f.n) + '">✕</button></div>'
+        );
+      })
+      .join("");
+    return (
+      '<div class="fd-sel">' +
+        '<div class="lbl" style="margin-bottom: 4px">Your meal</div>' +
+        rows +
+        '<div class="fd-selbar"><b class="mono">' + Math.round(tot.cal) + " kcal · P " + num1(tot.p) + " · C " + num1(tot.c) + "</b>" +
+        '<span class="row"><button class="btn sm" data-fselclear="1">Clear</button><button class="btn sm" data-fselgo="1">Log meal</button></span></div>' +
+      "</div>"
+    );
   }
 
   function foodOpenMg() {
@@ -1335,7 +1367,8 @@
     render();
   }
 
-  function foodAddEntry(food) {
+  function foodAddEntry(food, qty) {
+    qty = qty || 1;
     var F = S.food;
     var date = foodDate || today();
     if (!F.log[date]) F.log[date] = [];
@@ -1345,10 +1378,10 @@
         })[0]
       : null;
     if (same && same.q < 20) {
-      same.q = Math.round((same.q + 1) * 100) / 100;
+      same.q = Math.min(20, Math.round((same.q + qty) * 100) / 100);
       return;
     }
-    F.log[date].push({ id: F.nextL++, fid: food.id, n: food.n, cal: food.cal, p: food.p, c: food.c, q: 1 });
+    F.log[date].push({ id: F.nextL++, fid: food.id, n: food.n, cal: food.cal, p: food.p, c: food.c, q: qty });
   }
 
   function mgmtMenuHtml() {
@@ -7739,9 +7772,42 @@
     });
 
     onEach(v, "[data-fpick]", function (b) {
-      var f = S.food.foods.filter(function (x) { return x.id === +b.dataset.fpick; })[0];
-      if (!f) return;
-      foodAddEntry(f);
+      var id = +b.dataset.fpick;
+      if (foodSel[id]) delete foodSel[id];
+      else foodSel[id] = 1;
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-fselq]", function (b) {
+      var p = b.dataset.fselq.split(":");
+      var id = +p[0];
+      var d = +p[1];
+      if (!foodSel[id]) return;
+      if (d === 0) delete foodSel[id];
+      else foodSel[id] = Math.min(20, Math.max(0.5, foodSel[id] + (d > 0 ? 0.5 : -0.5)));
+      sfx("tick");
+      render();
+    });
+
+    onEach(v, "[data-fselclear]", function () {
+      foodSel = {};
+      sfx("undo");
+      render();
+    });
+
+    onEach(v, "[data-fselgo]", function () {
+      var n = 0;
+      Object.keys(foodSel).forEach(function (id) {
+        var f = S.food.foods.filter(function (x) { return x.id === +id; })[0];
+        if (f) {
+          foodAddEntry(f, foodSel[id]);
+          n++;
+        }
+      });
+      foodSel = {};
+      if (!n) return render();
+      toast("[SYSTEM] Meal logged · " + n + (n === 1 ? " food" : " foods"));
       sfx("accept");
       save();
       render();
@@ -7773,6 +7839,7 @@
       var f = S.food.foods.filter(function (x) { return x.id === +b.dataset.fremove; })[0];
       if (f && confirm("Delete \u201c" + f.n + "\u201d from your saved foods? Meals already logged are kept.")) {
         S.food.foods = S.food.foods.filter(function (x) { return x !== f; });
+        delete foodSel[f.id];
         save();
         render();
       }
