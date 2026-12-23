@@ -187,6 +187,18 @@
     });
   });
 
+  // Sidebar entries: [first page, label, pages that live under it, style]
+  var NAV = [
+    ["dashboard", "Dashboard", ["dashboard"], ""],
+    ["daily", "Daily", ["daily"], ""],
+    ["quests", "Quests", ["quests"], ""],
+    ["dungeons", "Challenges", ["dungeons", "bosses"], ""],
+    ["attributes", "Hunter", ["attributes", "arise", "titles", "rebirth"], ""],
+    ["management", "Management", ["management"], ""],
+    ["statistics", "Statistics", ["statistics"], "sys sep"],
+    ["settings", "Settings", ["settings"], "sys"]
+  ];
+
   var PAGES = [
     ["dashboard", "Dashboard"],
     ["daily", "Daily"],
@@ -211,6 +223,7 @@
   var moneyFilter = "all";
   var moneyWallet = "all";
   var mgmtTab = "";
+  var mgGoto = "";
   var dgMode = "";
   var cdForm = null;
   var hbAdd = null;
@@ -2857,6 +2870,66 @@
     el.textContent = fmtDur(target - Date.now());
   }
 
+  function todayCardHtml() {
+    var t = today();
+    var dow = new Date().getDay();
+    var rows = "";
+
+    var due = habitsOn(t);
+    if (due.length) {
+      var left = due.filter(function (h) {
+        return habitEntry(t, h.id) < 0;
+      });
+      rows +=
+        '<div class="td-sec"><div class="td-h"><span>Habits</span><b class="mono">' + (due.length - left.length) + " / " + due.length + "</b></div>" +
+        (left.length
+          ? left.slice(0, 5).map(function (h) {
+              return '<button class="td-ck" data-hbtoggle="' + h.id + '" data-hbd="' + t + '"><span class="hb-ck"></span><span>' + esc(h.t) + "</span></button>";
+            }).join("") +
+            (left.length > 5 ? '<button class="td-more mono" data-tdgo="habits">+' + (left.length - 5) + " more</button>" : "")
+          : '<div class="td-ok mono">All habits done today</div>') +
+        "</div>";
+    }
+
+    var parts = S.split && Array.isArray(S.split.parts) ? S.split.parts : [];
+    if (parts.length) {
+      var todays = parts.filter(function (p) {
+        return p.day === dow;
+      });
+      rows +=
+        '<div class="td-sec"><div class="td-h"><span>Workout</span>' +
+        '<button class="btn sm" data-tdgo="workout">Open</button></div>' +
+        (todays.length
+          ? '<div class="td-line">' + todays.map(function (p) {
+              return esc(p.name) + " · " + (p.items || []).length + " exercises";
+            }).join(", ") + "</div>"
+          : '<div class="td-line mono" style="color: var(--mu)">Rest day</div>') +
+        "</div>";
+    }
+
+    var cd = S.cdg.filter(function (c) {
+      return cdFloorsDone(c) < c.floors.length;
+    })[0];
+    if (cd) {
+      var n = cdFloorsDone(cd);
+      rows +=
+        '<div class="td-sec"><div class="td-h"><span>Dungeon · ' + esc(cd.t) + '</span><b class="mono">' + n + " / " + cd.floors.length + "</b></div>" +
+        '<div class="td-line">Floor ' + (n + 1) + ": " + esc(cd.floors[n].t) + "</div>" +
+        '<button class="btn sm" data-cdclear="' + cd.id + ":" + n + '">Clear floor</button></div>';
+    } else if (activeTrial()) {
+      var tr = activeTrial();
+      var dn = tr.steps.filter(function (x) {
+        return x.done;
+      }).length;
+      rows +=
+        '<div class="td-sec"><div class="td-h"><span>Rank-up trial</span><b class="mono">' + dn + " / " + tr.steps.length + '</b></div>' +
+        '<a class="btn sm" href="#dungeons" style="text-decoration: none">View</a></div>';
+    }
+
+    if (!rows) return "";
+    return '<div class="card td"><div class="lbl" style="margin-bottom: 10px">Today</div>' + rows + "</div>";
+  }
+
   function bossStat() {
     var b = S.boss.cur;
     if (!b) return "None";
@@ -5372,16 +5445,22 @@
           "</div>" +
         "</div>" +
 
+        todayCardHtml() +
+
         '<div class="grid" style="margin-bottom: 16px">' +
           '<div class="stat"><span class="lbl">Dailies today</span><b>' + dyDone + " / " + dyActive.length + "</b></div>" +
+          '<div class="stat"><span class="lbl">Streak</span><b>' + S.streak + "</b></div>" +
           '<div class="stat"><span class="lbl">Next rank</span><b style="font-size: 20px">' + esc(rankStat()) + "</b></div>" +
           '<div class="stat' + (S.boss.cur ? " danger" : "") + '"><span class="lbl">Boss</span><b style="font-size: 18px' + (S.boss.cur ? "; color: var(--bad)" : "") + '">' + esc(bossStat()) + "</b></div>" +
-          '<div class="stat"><span class="lbl">Streak</span><b>' + S.streak + "</b></div>" +
-          '<div class="stat"><span class="lbl">Quests done</span><b>' + S.doneQ + "</b></div>" +
-          '<div class="stat"><span class="lbl">Dungeons cleared</span><b>' + S.doneD + "</b></div>" +
-          '<div class="stat"><span class="lbl">Total EXP</span><b>' + S.total + "</b></div>" +
-          '<div class="stat"><span class="lbl">Next soldier</span><b style="font-size: 20px">' + (armyFull() ? "Full" : questProg() + " / " + SOLDIER_QUOTA) + "</b></div>" +
-          (S.rebirths ? '<div class="stat"><span class="lbl">Rebirths</span><b style="color: #FACC15">' + S.rebirths + "</b></div>" : "") +
+          '<details class="fold" data-fold="dstats"' + (foldOpen.dstats ? " open" : "") + "><summary>More stats</summary>" +
+          '<div class="grid" style="margin: 8px 0 0">' +
+            '<div class="stat"><span class="lbl">Quests done</span><b>' + S.doneQ + "</b></div>" +
+            '<div class="stat"><span class="lbl">Dungeons cleared</span><b>' + (S.doneD + S.doneCd) + "</b></div>" +
+            '<div class="stat"><span class="lbl">Total EXP</span><b>' + S.total + "</b></div>" +
+            '<div class="stat"><span class="lbl">Next soldier</span><b style="font-size: 20px">' + (armyFull() ? "Full" : questProg() + " / " + SOLDIER_QUOTA) + "</b></div>" +
+            (S.rebirths ? '<div class="stat"><span class="lbl">Rebirths</span><b style="color: #FACC15">' + S.rebirths + "</b></div>" : "") +
+          "</div>" +
+          "</details>" +
         "</div>" +
 
         '<div class="card">' +
@@ -5876,7 +5955,7 @@
         ["Longest streak", S.longest],
         ["Total EXP", S.total],
         ["Quests done", S.doneQ],
-        ["Dungeons cleared", S.doneD],
+        ["Dungeons cleared", S.doneD + S.doneCd],
         ["Rebirths", S.rebirths],
         ["Rank", rank()]
       ];
@@ -6115,6 +6194,19 @@
 
         installCard() +
 
+        syncCardHtml() +
+
+        '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Backup</div>' +
+          '<div class="row">' +
+            '<button class="btn" id="ex">Export backup</button>' +
+            '<button class="btn" id="im">Import backup</button>' +
+            '<input type="file" id="imf" accept=".json,application/json" hidden>' +
+          "</div>" +
+        "</div>" +
+
+        '<details class="fold" data-fold="adv"' + (foldOpen.adv ? " open" : "") + "><summary>Advanced tools</summary>" +
+
         '<div class="card">' +
           '<div class="lbl" style="margin-bottom: 8px">Edit streak</div>' +
           '<p class="mono" style="color: var(--mu); font-size: 12px; margin-top: 0">' +
@@ -6157,7 +6249,7 @@
           '<form id="stf" class="row">' +
             '<label class="chip">Total EXP <input type="number" min="0" step="1" id="st_total" value="' + S.total + '" ' + statStyle + "></label>" +
             '<label class="chip">Quests done <input type="number" min="0" step="1" id="st_q" value="' + S.doneQ + '" ' + statStyle + "></label>" +
-            '<label class="chip">Dungeons cleared <input type="number" min="0" step="1" id="st_d" value="' + S.doneD + '" ' + statStyle + "></label>" +
+            '<label class="chip">Rank dungeons cleared <input type="number" min="0" step="1" id="st_d" value="' + S.doneD + '" ' + statStyle + "></label>" +
             '<label class="chip">Created <input type="date" id="st_c" max="' + today() + '" value="' + S.created.slice(0, 10) + '"></label>' +
             '<label class="chip">Rank <select id="st_r">' +
               DORDER.map(function (r) {
@@ -6173,21 +6265,11 @@
           penaltyBody +
         "</div>" +
 
-        syncCardHtml() +
-
-        '<div class="card">' +
-          '<div class="lbl" style="margin-bottom: 8px">Backup</div>' +
-          '<div class="row">' +
-            '<button class="btn" id="ex">Export backup</button>' +
-            '<button class="btn" id="im">Import backup</button>' +
-            '<input type="file" id="imf" accept=".json,application/json" hidden>' +
-          "</div>" +
-        "</div>" +
-
         '<div class="card">' +
           '<div class="lbl" style="margin-bottom: 8px">Danger zone</div>' +
           '<button class="btn red" id="rs">Reset all progress</button>' +
-        "</div>"
+        "</div>" +
+        "</details>"
       );
     }
   };
@@ -7106,6 +7188,34 @@
     };
   }
 
+  function pageName(key) {
+    return PAGES.filter(function (p) {
+      return p[0] === key;
+    })[0][1];
+  }
+
+  function subTabsHtml(h) {
+    var grp = NAV.filter(function (n) {
+      return n[2].length > 1 && n[2].indexOf(h) >= 0;
+    })[0];
+    if (!grp) return "";
+
+    var tabs = grp[2].filter(function (k) {
+      if (k === h) return true;
+      if (k === "bosses") return S.bossOpen;
+      if (k === "rebirth") return S.rebirthOpen;
+      return true;
+    });
+
+    return (
+      '<div class="subtabs">' +
+        tabs.map(function (k) {
+          return '<a href="#' + k + '" class="' + (k === h ? "on" : "") + (k === "rebirth" ? " gold" : "") + '">' + (k === "dungeons" ? "Dungeons" : pageName(k)) + "</a>";
+        }).join("") +
+      "</div>"
+    );
+  }
+
   function currentPage() {
     var h = (location.hash || "#dashboard").slice(1);
     if (h === "money") {
@@ -7131,20 +7241,17 @@
 
     var h = currentPage();
 
-    $("nav").innerHTML = PAGES.map(function (p) {
-      return (
-        '<a href="#' + p[0] + '" class="' + (p[0] === h ? "on" : "") +
-          (p[0] === "rebirth" ? (S.rebirthOpen ? " gold" : " mystery") : p[0] === "bosses" && !S.bossOpen ? " mystery" : "") + '">' + pageLabel(p[0], p[1]) +
-        (p[0] === "arise" && ariseBadge() ? ' <span class="nb">' + ariseBadge() + "</span>" : "") +
-        "</a>"
-      );
+    $("nav").innerHTML = NAV.map(function (n) {
+      var on = n[2].indexOf(h) >= 0;
+      var badge = n[0] === "attributes" && ariseBadge() ? ' <span class="nb">' + ariseBadge() + "</span>" : "";
+      return '<a href="#' + n[0] + '" class="' + (on ? "on" : "") + (n[3] ? " " + n[3] : "") + '">' + n[1] + badge + "</a>";
     }).join("");
 
     $("title").textContent = pageLabel(h, PAGES.find(function (p) {
       return p[0] === h;
     })[1]);
 
-    $("view").innerHTML = pages[h]();
+    $("view").innerHTML = subTabsHtml(h) + pages[h]();
     $("view").className = "p-" + h;
 
     $("sName").textContent = S.name;
@@ -7192,6 +7299,12 @@
 
   function wire() {
     var v = $("view");
+
+    onEach(v, "[data-tdgo]", function (b) {
+      mgGoto = b.dataset.tdgo;
+      sfx("tick");
+      location.hash = "#management";
+    });
 
     onEach(v, "[data-mgopen]", function (b) {
       mgmtTab = b.dataset.mgopen;
@@ -8310,7 +8423,8 @@
   window.addEventListener("hashchange", function () {
     var nowHash = (location.hash || "#dashboard").slice(1);
     if (nowHash === "management" && lastPageHash !== "management" && lastPageHash !== "money") {
-      mgmtTab = "";
+      mgmtTab = mgGoto || "";
+      mgGoto = "";
       hbHome();
     }
     if (nowHash === "dungeons" && lastPageHash !== "dungeons") {
