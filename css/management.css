@@ -1346,3 +1346,14 @@ nav a.sep {
   color: var(--cy);
   font-size: 13px;
 }
+
+/* Monthly progress */
+.m-pg { margin: 16px 0 6px; }
+.m-pcard { border: 1px solid var(--bd); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+.m-ph { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.m-verdict { font-size: 12px; color: var(--tx2); }
+.m-verdict.up { color: #4ADE80; }
+.m-verdict.down { color: #F87171; }
+.m-pgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
+.m-pgrid .stat b { font-size: 14px; }
+.m-pnote { margin: 0 0 8px; }
