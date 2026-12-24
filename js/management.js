@@ -7,7 +7,7 @@
   var persist = null;
   var host = null;
   var now = new Date();
-  var ui = { y: now.getFullYear(), m: now.getMonth(), sel: null };
+  var ui = { y: now.getFullYear(), m: now.getMonth(), sel: null, view: "cal" };
   var dl = { step: "muscle", muscle: null, ex: null, w: "", r: "" };
   var dlg = null;
 
@@ -848,10 +848,111 @@
     dlg.appendChild(b);
   }
 
+  // ---- Monthly progress per exercise ----
+  function e1rm(w, r) { return w * (1 + r / 30); }
+  function monthStats(muscle, ex, y, m) {
+    var pre = y + "-" + pad(m + 1) + "-";
+    var hs = history(muscle, ex).filter(function (h) { return h.date.indexOf(pre) === 0; });
+    if (!hs.length) return null;
+    var hi = null, lo = null, rmin = null, rmax = null, best = 0, sets = 0;
+    hs.forEach(function (h) {
+      h.sets.forEach(function (s) {
+        sets++;
+        if (!hi || s.w > hi.w || (s.w === hi.w && s.r > hi.r)) hi = { w: s.w, r: s.r, date: h.date };
+        if (!lo || s.w < lo.w || (s.w === lo.w && s.r < lo.r)) lo = { w: s.w, r: s.r, date: h.date };
+        if (rmin === null || s.r < rmin) rmin = s.r;
+        if (rmax === null || s.r > rmax) rmax = s.r;
+        var e = e1rm(s.w, s.r);
+        if (e > best) best = e;
+      });
+    });
+    return { days: hs.length, sets: sets, hi: hi, lo: lo, rmin: rmin, rmax: rmax, e1: best };
+  }
+  function prevMonth(y, m) { return m === 0 ? [y - 1, 11] : [y, m - 1]; }
+  function monthExercises(y, m) {
+    var pre = y + "-" + pad(m + 1) + "-";
+    var seen = {}, out = [];
+    Object.keys(S.workouts).sort().forEach(function (d) {
+      if (d.indexOf(pre) !== 0) return;
+      (S.workouts[d] || []).forEach(function (e) {
+        if (!e.sets.length) return;
+        var k = e.muscle + "\u0001" + e.exercise;
+        if (!seen[k]) { seen[k] = 1; out.push({ muscle: e.muscle, exercise: e.exercise }); }
+      });
+    });
+    return out.sort(function (a, b) {
+      return a.muscle.localeCompare(b.muscle) || a.exercise.localeCompare(b.exercise);
+    });
+  }
+  function verdict(cur, prev) {
+    if (!prev) return { t: "First month logged", c: "" };
+    var d = (cur.e1 - prev.e1) / prev.e1 * 100;
+    if (d >= 2) return { t: "Stronger ▲ +" + (Math.round(d * 10) / 10) + "%", c: "up" };
+    if (d <= -2) return { t: "Weaker ▼ " + (Math.round(d * 10) / 10) + "%", c: "down" };
+    return { t: "About the same", c: "" };
+  }
+  function progressView() {
+    var wrap = el("div", "card");
+    var head = el("div", "m-head");
+    head.appendChild(btn("‹", "btn sm", function () { ui.m--; if (ui.m < 0) { ui.m = 11; ui.y--; } render(); }));
+    head.appendChild(el("h2", "", MONTHS[ui.m] + " " + ui.y));
+    head.appendChild(btn("Today", "btn sm", function () { var n = new Date(); ui.y = n.getFullYear(); ui.m = n.getMonth(); render(); }));
+    head.appendChild(btn("›", "btn sm", function () { ui.m++; if (ui.m > 11) { ui.m = 0; ui.y++; } render(); }));
+    wrap.appendChild(head);
+    var list = monthExercises(ui.y, ui.m);
+    if (!list.length) {
+      wrap.appendChild(el("p", "m-muted", "No sets logged this month."));
+      return wrap;
+    }
+    var pm = prevMonth(ui.y, ui.m);
+    var lastMuscle = null;
+    list.forEach(function (it) {
+      if (it.muscle !== lastMuscle) { lastMuscle = it.muscle; wrap.appendChild(el("div", "lbl m-pg", it.muscle)); }
+      var st = monthStats(it.muscle, it.exercise, ui.y, ui.m);
+      var pv = monthStats(it.muscle, it.exercise, pm[0], pm[1]);
+      var v = verdict(st, pv);
+      var c = el("div", "m-pcard");
+      var h = el("div", "m-ph");
+      h.appendChild(el("b", "", it.exercise));
+      h.appendChild(el("span", "m-verdict " + v.c, v.t));
+      c.appendChild(h);
+      var g = el("div", "m-pgrid");
+      [["Highest", fmt(st.hi.w) + " kg × " + st.hi.r], ["Lowest", fmt(st.lo.w) + " kg × " + st.lo.r],
+       ["Reps range", st.rmin === st.rmax ? String(st.rmin) : st.rmin + " – " + st.rmax],
+       ["Days · sets", st.days + " · " + st.sets]].forEach(function (x) {
+        var d = el("div", "stat");
+        d.appendChild(el("span", "lbl", x[0]));
+        d.appendChild(el("b", "mono", x[1]));
+        g.appendChild(d);
+      });
+      c.appendChild(g);
+      if (pv) {
+        var dw = st.hi.w - pv.hi.w;
+        c.appendChild(el("div", "m-muted m-pnote", "vs " + MONTHS[pm[1]] + ": top weight " + fmt(pv.hi.w) + " kg × " + pv.hi.r +
+          (dw ? " (" + (dw > 0 ? "+" : "") + fmt(dw) + " kg now)" : " (same now)")));
+      }
+      c.appendChild(btn("Full chart", "btn sm", function () { openChart(it.muscle, it.exercise); }));
+      wrap.appendChild(c);
+    });
+    wrap.appendChild(el("p", "m-muted", "Stronger / weaker compares your best estimated max (weight and reps together) with last month. Within 2% counts as the same."));
+    return wrap;
+  }
+
   function render() {
     if (!host || !host.isConnected) return;
     host.innerHTML = "";
-    if (!ui.sel) host.appendChild(planCard(todayKey(), true));
+    if (!ui.sel) {
+      var tabs = el("div", "subtabs");
+      [["cal", "Calendar"], ["prog", "Monthly progress"]].forEach(function (t) {
+        var a = el("a", ui.view === t[0] ? "on" : "", t[1]);
+        a.href = "javascript:void(0)";
+        a.addEventListener("click", function () { ui.view = t[0]; render(); });
+        tabs.appendChild(a);
+      });
+      host.appendChild(tabs);
+      if (ui.view === "prog") { host.appendChild(progressView()); return; }
+      host.appendChild(planCard(todayKey(), true));
+    }
     host.appendChild(ui.sel ? dayView() : calendarView());
   }
 
