@@ -25,7 +25,9 @@
   var BOSS_CATS = ["str", "int", "vit", "agi", "sen", "wlt", "all"];
   var BOSS_REWARD_ATTR = 200;
   var BOSS_REWARD_ALL = 500;
-  var BOSS_PENALTY = 100;
+  var BOSS_PENALTY = 50;
+  var BOSS_PEN_DAYS = 3;
+  var BOSS_PACE = 70;
 
   var BOSS_COLORS = {
     str: "#EF4444",
@@ -71,12 +73,19 @@
   ];
 
   var DAILY_XP = 10;
-  var DAILY_PENALTY = 50;
+  var DAILY_PENALTY = 25;
+  var QUEST_CAP = 300;
+  var DUNGEON_CAP = 200;
+  var CD_MIN_FLOORS = 3;
+  var WORKOUT_XP = 40;
+  var WORKOUT_MIN_SETS = 9;
+  var WORKOUT_BACK = 7;
+  var CD_COUNT_DAY = 2;
+  var HABIT_LIMIT = 20;
   var DAILY_MAX = 6;
   var MAX_PENALTY_DAYS = 7;
-  var OVERDUE_PENALTY = 25;
 
-  var FREEZE_MAX = 2;
+  var FREEZE_MAX = 3;
   var SOLDIER_PCT = 0.5;
   var SOLDIER_QUOTA = 5;
   var SOLDIER_MAX = 200;
@@ -132,16 +141,28 @@
     [75, "S"]
   ];
 
-  var TRIAL_XP = { D: 100, C: 200, B: 400, A: 800, S: 1500 };
-  var TRIAL_KINDS = ["q", "streak", "dailies"];
+  var TRIAL_XP = { D: 150, C: 300, B: 600, A: 1200, S: 2500 };
+  var TRIAL_KINDS = ["q", "streak", "dailies", "wk", "perfect", "boss", "cd"];
+  var STREAK_MILES = [7, 14, 30, 60, 100, 200, 365];
 
   var TRIALS = {
-    D: { q: 3, streak: 3 },
-    C: { q: 6, streak: 5 },
-    B: { q: 10, streak: 7 },
-    A: { q: 15, streak: 14 },
-    S: { q: 25, streak: 30 }
+    D: { q: 10, streak: 5, wk: 3 },
+    C: { q: 20, streak: 10, wk: 8, perfect: 3 },
+    B: { q: 30, streak: 14, wk: 14, perfect: 5, boss: 1, cd: 2 },
+    A: { q: 45, streak: 21, wk: 20, perfect: 7, boss: 2, cd: 4 },
+    S: { q: 60, streak: 30, wk: 30, perfect: 14, boss: 3, cd: 6 }
   };
+
+  // Level milestones: a title, plus a rest token for reaching each one.
+  var MILESTONES = [
+    [10, "Awakened", 3],
+    [20, "Gate Breaker", 5],
+    [30, "Veteran Hunter", 7],
+    [40, "Elite Hunter", 9],
+    [50, "National Level", 11],
+    [60, "Shadow Vanguard", 13],
+    [75, "Monarch's Vessel", 15]
+  ];
 
   var ELITES = [
     { id: "igris", name: "Igris", role: "Knight commander", attr: "str", pct: 5 },
@@ -163,6 +184,13 @@
   var TITLE_ATTR = { str: "Titan", int: "Sage", vit: "Ironlung", agi: "Windrunner", sen: "All-Seeing", wlt: "Golden Hand" };
 
   var TITLES = [
+    { id: "lv10", name: "Awakened", pct: 3, need: 10, unit: "levels", desc: "Reach level 10", val: function () { return S.level; } },
+    { id: "lv20", name: "Gate Breaker", pct: 5, need: 20, unit: "levels", desc: "Reach level 20", val: function () { return S.level; } },
+    { id: "lv30", name: "Veteran Hunter", pct: 7, need: 30, unit: "levels", desc: "Reach level 30", val: function () { return S.level; } },
+    { id: "lv40", name: "Elite Hunter", pct: 9, need: 40, unit: "levels", desc: "Reach level 40", val: function () { return S.level; } },
+    { id: "lv50", name: "National Level", pct: 11, need: 50, unit: "levels", desc: "Reach level 50", val: function () { return S.level; } },
+    { id: "lv60", name: "Shadow Vanguard", pct: 13, need: 60, unit: "levels", desc: "Reach level 60", val: function () { return S.level; } },
+    { id: "lv75", name: "Monarch's Vessel", pct: 15, need: 75, unit: "levels", desc: "Reach level 75", val: function () { return S.level; } },
     { id: "streak7", name: "Week Warrior", pct: 5, need: 7, unit: "days", desc: "Reach a 7-day streak", val: function () { return S.longest; } },
     { id: "streak30", name: "Unbroken", pct: 10, need: 30, unit: "days", desc: "Reach a 30-day streak", val: function () { return S.longest; } },
     { id: "streak100", name: "Eternal Flame", pct: 15, need: 100, unit: "days", desc: "Reach a 100-day streak", val: function () { return S.longest; } },
@@ -775,8 +803,8 @@
   function addHabit(slot, text, subsText, freq, days) {
     var t = String(text || "").trim().slice(0, 60);
     if (!t) return false;
-    if (S.habits.length >= HABIT_MAX) {
-      toast("[ERROR] You can keep up to " + HABIT_MAX + " habits");
+    if (S.habits.length >= HABIT_LIMIT) {
+      toast("[ERROR] You can keep up to " + HABIT_LIMIT + " habits. Quality over quantity, Hunter.");
       return false;
     }
     var dl = freq === "weekly" ? sortDays(days || []) : [];
@@ -834,6 +862,7 @@
     var d = date || today();
     if (!h || d > today()) return;
     var at = habitEntry(d, id);
+    if (at < 0 && clockBlocked()) return;
 
     if (at < 0) {
       var e = { id: id };
@@ -1169,7 +1198,7 @@
       html +=
         '<div class="card fd-claim">' +
           "<div>" +
-            '<b>' + (paid ? "Reward claimed · +" + paid + " EXP" : "Daily food reward · +" + FOOD_XP + " EXP") + "</b>" +
+            '<b>' + (paid ? "Reward claimed · +" + paid + " EXP" : "Daily food reward · +" + scaled(FOOD_XP) + " EXP") + "</b>" +
             '<small class="m-muted">Calories within 10% of your target and at least 90% of your protein.</small>' +
           "</div>" +
           (paid
@@ -1745,6 +1774,98 @@
     var live = S.dailies.filter(dailyActive);
     if (!S.dlog[today()] && live.length && live.every(function (d) { return d.done; })) n++;
     return n;
+  }
+
+  function workoutSets(date) {
+    return (S.workouts[date] || []).reduce(function (n, e) {
+      return n + e.sets.length;
+    }, 0);
+  }
+
+  // Every logged workout day with enough sets pays EXP (and Strength) once.
+  function updateWorkoutXp() {
+    var changed = false;
+    var t = today();
+    var from = S.wfrom > localDay(-WORKOUT_BACK) ? S.wfrom : localDay(-WORKOUT_BACK);
+    var seen = {};
+    Object.keys(S.workouts).concat(Object.keys(S.wxp)).forEach(function (d) {
+      seen[d] = true;
+    });
+
+    Object.keys(seen).forEach(function (d) {
+      if (d < S.wfrom || d > t) return;
+      var sets = workoutSets(d);
+      var paid = S.wxp[d];
+
+      if (sets >= WORKOUT_MIN_SETS && !paid) {
+        if (d < from || clockBad) return;
+        var xp = scaled(WORKOUT_XP);
+        S.wxp[d] = xp;
+        S.wdays++;
+        logAct(d, 1);
+        if (d === t) bumpStreak();
+        var ups = gain(xp);
+        var aups = gainAttr("str", xp);
+        toast("[WORKOUT] " + sets + " sets logged · +" + xp + " EXP · Strength +" + xp);
+        sfx(ups ? "level" : aups ? "attr" : "done");
+        changed = true;
+      } else if (sets < WORKOUT_MIN_SETS && paid) {
+        delete S.wxp[d];
+        S.wdays = Math.max(0, S.wdays - 1);
+        logAct(d, -1);
+        lose(paid);
+        loseAttr("str", paid);
+        toast("[SYSTEM] Workout below " + WORKOUT_MIN_SETS + " sets · -" + paid + " EXP");
+        changed = true;
+      }
+    });
+
+    if (changed) save();
+    return changed;
+  }
+
+  function workoutSaved() {
+    if (updateWorkoutXp()) {
+      $("tLv").textContent = S.level;
+      $("tExp").textContent = S.exp + "/" + need(S.level);
+    } else {
+      save();
+    }
+  }
+
+  function updateMilestones() {
+    MILESTONES.forEach(function (m) {
+      if (S.level < m[0] || m[0] <= S.mile) return;
+      S.mile = m[0];
+      if (S.freeze.n < FREEZE_MAX) S.freeze.n++;
+      toast("[MILESTONE] Level " + m[0] + " reached · title unlocked: " + m[1] + " · +1 rest token");
+      sfx("clear");
+      save();
+    });
+  }
+
+  function nextMilestone() {
+    var n = MILESTONES.filter(function (m) {
+      return m[0] > S.level;
+    })[0];
+    return n ? "Lv " + n[0] + " · " + n[1] : "All reached";
+  }
+
+  function updateStreakMilestones() {
+    if (clockBad) return;
+    S.smc = S.smc.filter(function (m) {
+      return m <= S.streak;
+    });
+
+    STREAK_MILES.forEach(function (m) {
+      if (S.streak < m || S.smc.indexOf(m) >= 0) return;
+      var xp = scaled(m * 5);
+      S.smc.push(m);
+      gain(xp);
+      toast("[STREAK] " + m + " days in a row · +" + xp + " EXP");
+      sfx("clear");
+      save();
+    });
   }
 
   function updateTitles() {
@@ -2431,7 +2552,7 @@
         if (p && typeof p.xp === "number" && Array.isArray(p.a)) {
           p.a = p.a.filter(isAttr);
         } else {
-          d.paid = { xp: DAILY_XP, a: [d.c] };
+          d.paid = { xp: dailyXp(), a: [d.c] };
         }
       } else {
         delete d.paid;
@@ -2713,6 +2834,13 @@
 
       g.xp = typeof g.xp === "number" && g.xp >= 0 ? g.xp : TRIAL_XP[g.trial];
       g.baseQ = typeof g.baseQ === "number" ? g.baseQ : s.doneQ;
+      var gb = g.base && typeof g.base === "object" ? g.base : {};
+      g.base = {
+        b: typeof gb.b === "number" ? gb.b : 0,
+        cd: typeof gb.cd === "number" ? gb.cd : 0,
+        wk: typeof gb.wk === "number" ? gb.wk : 0,
+        p: typeof gb.p === "number" ? gb.p : 0
+      };
       delete g.baseD;
 
       g.done = !!g.done;
@@ -2739,6 +2867,7 @@
           .map(function (f) {
             var o = { t: f.t.trim().slice(0, 80), done: !!f.done };
             if (o.done && typeof f.xp === "number" && f.xp > 0) o.xp = Math.floor(f.xp);
+            if (o.done && typeof f.on === "string") o.on = f.on;
             return o;
           });
         // a floor can only be cleared after the one below it
@@ -2748,11 +2877,17 @@
           if (!f.done) seen = true;
         });
         c.bonus = typeof c.bonus === "number" && c.bonus > 0 ? Math.floor(c.bonus) : 0;
+        c.due = typeof c.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(c.due) ? c.due : "";
+        c.pen = typeof c.pen === "number" && c.pen > 0 ? Math.floor(c.pen) : 0;
         c.counted = !!c.counted;
-        // dungeons cleared before rewards existed: count them, no EXP was paid
-        if (!c.counted && c.floors.length && c.floors.every(function (f) { return f.done; })) {
-          c.counted = true;
-          s.doneCd = (typeof s.doneCd === "number" ? s.doneCd : 0) + 1;
+        c.seen = !!c.seen || c.counted;
+        // dungeons cleared before this rule: count the ones with enough floors, once
+        if (!c.seen && c.floors.length && c.floors.every(function (f) { return f.done; })) {
+          c.seen = true;
+          if (c.floors.length >= CD_MIN_FLOORS) {
+            c.counted = true;
+            s.doneCd = (typeof s.doneCd === "number" ? s.doneCd : 0) + 1;
+          }
         }
         if (typeof c.id === "number" && c.id > maxCd) maxCd = c.id;
         return c;
@@ -2817,6 +2952,35 @@
         ? { cal: fnum(tg.cal, 0, 10000), p: fnum(tg.p, 0, 1000), c: fnum(tg.c, 0, 2000), fat: fnum(tg.fat, 0, 1000) }
         : null;
     s.food = fd;
+
+    s.wfrom = typeof s.wfrom === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.wfrom) ? s.wfrom : localDay(0);
+    var wx = s.wxp && typeof s.wxp === "object" && !Array.isArray(s.wxp) ? s.wxp : {};
+    s.wxp = {};
+    Object.keys(wx).forEach(function (d) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && typeof wx[d] === "number" && wx[d] > 0) s.wxp[d] = Math.floor(wx[d]);
+    });
+    var xl = s.xlog && typeof s.xlog === "object" && !Array.isArray(s.xlog) ? s.xlog : {};
+    var xcut = localDay(-60);
+    s.xlog = {};
+    Object.keys(xl).forEach(function (d) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= xcut && xl[d] && typeof xl[d].g === "number" && typeof xl[d].l === "number") {
+        s.xlog[d] = { g: Math.max(0, Math.floor(xl[d].g)), l: Math.max(0, Math.floor(xl[d].l)) };
+      }
+    });
+
+    s.mile = typeof s.mile === "number" && s.mile > 0 ? Math.floor(s.mile) : 0;
+    s.wdays = typeof s.wdays === "number" && s.wdays > 0 ? Math.floor(s.wdays) : 0;
+    s.smc = (Array.isArray(s.smc) ? s.smc : []).filter(function (m) {
+      return STREAK_MILES.indexOf(m) >= 0;
+    });
+
+    var cp = s.cap && typeof s.cap === "object" ? s.cap : {};
+    s.cap = {
+      d: typeof cp.d === "string" ? cp.d : "",
+      q: typeof cp.q === "number" && cp.q > 0 ? Math.floor(cp.q) : 0,
+      dg: typeof cp.dg === "number" && cp.dg > 0 ? Math.floor(cp.dg) : 0,
+      dc: typeof cp.dc === "number" && cp.dc > 0 ? Math.floor(cp.dc) : 0
+    };
 
     delete s.points;
     return s;
@@ -2889,6 +3053,46 @@
     if (syncOn) syncSoon();
   }
 
+  // Rewards and penalties grow with your level so late levels keep moving.
+  function rmult() {
+    var lv = (typeof S === "object" && S && S.level) || 1;
+    return Math.min(4, Math.round((1 + (lv - 1) * 0.03) * 100) / 100);
+  }
+
+  function scaled(n) {
+    return Math.max(1, Math.round(n * rmult()));
+  }
+
+  function dailyXp() {
+    return scaled(DAILY_XP);
+  }
+
+  function dailyPen() {
+    return scaled(DAILY_PENALTY);
+  }
+
+  function diffXp(k) {
+    return scaled(DIFF[k]);
+  }
+
+  function questCap() {
+    return scaled(QUEST_CAP);
+  }
+
+  function dungeonCap() {
+    return scaled(DUNGEON_CAP);
+  }
+
+  function trainCap() {
+    return scaled(TRAIN_CAP);
+  }
+
+  function capState() {
+    var t = today();
+    if (!S.cap || S.cap.d !== t) S.cap = { d: t, q: 0, dg: 0, dc: 0 };
+    return S.cap;
+  }
+
   function need(level) {
     return 100 * level;
   }
@@ -2945,14 +3149,25 @@
     return nx + " at Lv " + rankMin(nx);
   }
 
+  function bossWins() {
+    return S.boss.hist.filter(function (h) {
+      return h.result === "victory";
+    }).length;
+  }
+
+  function trialBase() {
+    return { b: bossWins(), cd: S.doneCd, wk: S.wdays, p: perfectDays() };
+  }
+
   function trialSteps(letter) {
     var t = TRIALS[letter];
-    var steps = [
-      { t: "Complete " + t.q + " quests", done: false, k: "q", n: t.q },
-      { t: "Reach a " + t.streak + "-day streak", done: false, k: "streak", n: t.streak },
-      { t: "Clear every daily task in one day", done: false, k: "dailies", n: 0 }
-    ];
-
+    var steps = [{ t: "Complete " + t.q + " quests", done: false, k: "q", n: t.q }];
+    if (t.wk) steps.push({ t: "Finish " + t.wk + " workout days", done: false, k: "wk", n: t.wk });
+    if (t.cd) steps.push({ t: "Clear " + t.cd + " of your own dungeons (3+ floors)", done: false, k: "cd", n: t.cd });
+    if (t.boss) steps.push({ t: "Defeat " + t.boss + " boss" + (t.boss > 1 ? "es" : ""), done: false, k: "boss", n: t.boss });
+    steps.push({ t: "Reach a " + t.streak + "-day streak", done: false, k: "streak", n: t.streak });
+    if (t.perfect) steps.push({ t: "Clear every daily on " + t.perfect + " different days", done: false, k: "perfect", n: t.perfect });
+    steps.push({ t: "Clear every daily task in one day", done: false, k: "dailies", n: 0 });
     return steps;
   }
 
@@ -2976,8 +3191,9 @@
         steps: trialSteps(nx),
         done: false,
         trial: nx,
-        xp: TRIAL_XP[nx],
-        baseQ: S.doneQ
+        xp: scaled(TRIAL_XP[nx]),
+        baseQ: S.doneQ,
+        base: trialBase()
       });
 
       toast("[SYSTEM] Rank-up trial unlocked: " + S.rank + " → " + nx);
@@ -3000,8 +3216,13 @@
         if (s.k && !s.done) {
           var met = false;
 
+          var b0 = g.base || { b: 0, cd: 0, wk: 0, p: 0 };
           if (s.k === "q") met = S.doneQ - g.baseQ >= s.n;
           else if (s.k === "streak") met = S.streak >= s.n;
+          else if (s.k === "wk") met = S.wdays - b0.wk >= s.n;
+          else if (s.k === "cd") met = S.doneCd - b0.cd >= s.n;
+          else if (s.k === "boss") met = bossWins() - b0.b >= s.n;
+          else if (s.k === "perfect") met = perfectDays() - b0.p >= s.n;
           else if (s.k === "dailies") {
             met = S.dailies.every(function (d) {
               return d.done || !availableToday(d);
@@ -3051,19 +3272,17 @@
     return poolXp(bossLevelOf(cat), bossExpOf(cat));
   }
 
-  function generateBossLevel(cat) {
+  // One level above where you are, with a deadline sized to the EXP it takes
+  // (about BOSS_PACE EXP a day, scaled by your level).
+  function bossPlan(cat) {
     var lv = bossLevelOf(cat);
-    var add = lv <= 5 ? 2 : lv <= 10 ? 3 : lv <= 20 ? 4 : lv <= 30 ? 5 : 6;
-
-    return lv + add;
+    var left = Math.max(1, bossNeedOf(cat) - bossExpOf(cat));
+    var days = Math.min(14, Math.max(3, Math.ceil(left / scaled(BOSS_PACE))));
+    return { req: lv + 1, days: days, left: left };
   }
 
-  function bossPrepDays(req) {
-    return req <= 5 ? 3 : req <= 10 ? 5 : req <= 20 ? 7 : req <= 30 ? 10 : 14;
-  }
-
-  function calculateBossDeadline(req, from) {
-    return from + bossPrepDays(req) * DAY_MS;
+  function bossReward(cat) {
+    return scaled(cat === "all" ? BOSS_REWARD_ALL : BOSS_REWARD_ATTR);
   }
 
   function generateBossName(cat) {
@@ -3084,7 +3303,8 @@
     if (!S.bossOpen || S.boss.cur || !bossCat(cat)) return false;
 
     var now = Date.now();
-    var req = generateBossLevel(cat);
+    var plan = bossPlan(cat);
+    var req = plan.req;
 
     S.boss.cur = {
       id: S.boss.next++,
@@ -3093,11 +3313,11 @@
       req: req,
       start: bossLevelOf(cat),
       at: now,
-      due: calculateBossDeadline(req, now),
-      prep: bossPrepDays(req),
+      due: now + plan.days * DAY_MS,
+      prep: plan.days,
       state: "active",
-      reward: cat === "all" ? BOSS_REWARD_ALL : BOSS_REWARD_ATTR,
-      pen: BOSS_PENALTY,
+      reward: bossReward(cat),
+      pen: scaled(BOSS_PENALTY),
       lastPen: null,
       pens: 0,
       penTotal: 0,
@@ -3185,7 +3405,9 @@
     var hit = 0;
     var guard = 0;
 
-    while (b.pens < dueTicks && guard < 5000) {
+    var tickMax = Math.min(dueTicks, BOSS_PEN_DAYS);
+
+    while (b.pens < tickMax && guard < 5000) {
       guard++;
 
       if (checkBossVictory(b)) {
@@ -3205,6 +3427,13 @@
     if (days) {
       toast("PENALTY APPLIED: -" + hit + " EXP." + (days > 1 ? " (" + days + " days)" : ""));
       sfx("error");
+    }
+
+    if (b.pens >= BOSS_PEN_DAYS && S.boss.cur === b) {
+      S.boss.cur = null;
+      S.boss.hist.unshift(bossRecord(b, "defeat", now, 0));
+      toast("[SYSTEM] The boss withdrew. Your penalty has ended. Train harder before the next one.");
+      return true;
     }
 
     return days > 0;
@@ -3270,6 +3499,50 @@
     el.textContent = fmtDur(target - Date.now());
   }
 
+  function reportDay(d) {
+    var x = S.xlog[d] || { g: 0, l: 0 };
+    var lg = S.dlog[d];
+    var hb = habitsOn(d);
+    var hd = hb.filter(function (h) {
+      return habitEntry(d, h.id) >= 0;
+    }).length;
+    return { g: x.g, l: x.l, dd: lg ? lg[0] : 0, dn: lg ? lg[1] : 0, hd: hd, hn: hb.length, w: !!S.wxp[d] };
+  }
+
+  function reportHtml() {
+    var y = reportDay(yesterday());
+    var wk = { g: 0, l: 0, w: 0, f: 0 };
+    for (var i = 1; i <= 7; i++) {
+      var k = localDay(-i);
+      var r = reportDay(k);
+      wk.g += r.g;
+      wk.l += r.l;
+      if (r.w) wk.w++;
+      if (r.dn && r.dd >= r.dn) wk.f++;
+    }
+    if (!y.g && !y.l && !wk.g && !wk.l) return "";
+
+    var pen = S.penalty && S.penalty.date >= localDay(-1)
+      ? '<div class="td-line" style="color: var(--bad)">While you were away: -' + S.penalty.xp + " EXP for " + S.penalty.n + " missed task" + (S.penalty.n === 1 ? "" : "s") + ".</div>"
+      : "";
+
+    return (
+      '<div class="card td"><div class="lbl" style="margin-bottom: 10px">Report</div>' +
+        pen +
+        '<div class="td-sec"><div class="td-h"><span>Yesterday</span><b class="mono">+' + y.g + (y.l ? " / -" + y.l : "") + " EXP</b></div>" +
+        '<div class="td-line mono" style="font-size: 13px">' +
+          (y.dn ? "Dailies " + y.dd + "/" + y.dn + " · " : "") +
+          (y.hn ? "Habits " + y.hd + "/" + y.hn + " · " : "") +
+          "Workout " + (y.w ? "done" : "none") +
+        "</div></div>" +
+        '<div class="td-sec"><div class="td-h"><span>Last 7 days</span><b class="mono">+' + wk.g + (wk.l ? " / -" + wk.l : "") + " EXP</b></div>" +
+        '<div class="td-line mono" style="font-size: 13px">' +
+          wk.w + " workout day" + (wk.w === 1 ? "" : "s") + " · " + wk.f + " perfect daily day" + (wk.f === 1 ? "" : "s") + " · streak " + S.streak +
+        "</div></div>" +
+      "</div>"
+    );
+  }
+
   function todayCardHtml() {
     var t = today();
     var dow = new Date().getDay();
@@ -3314,7 +3587,7 @@
       var n = cdFloorsDone(cd);
       rows +=
         '<div class="td-sec"><div class="td-h"><span>Dungeon · ' + esc(cd.t) + '</span><b class="mono">' + n + " / " + cd.floors.length + "</b></div>" +
-        '<div class="td-line">Floor ' + (n + 1) + ": " + esc(cd.floors[n].t) + "</div>" +
+        '<div class="td-line">Floor ' + (n + 1) + ": " + esc(cd.floors[n].t) + '<small class="mono" style="color: var(--mu)">' + esc(cdDueText(cd)) + "</small></div>" +
         '<button class="btn sm" data-cdclear="' + cd.id + ":" + n + '">Clear floor</button></div>';
     } else if (activeTrial()) {
       var tr = activeTrial();
@@ -3340,7 +3613,7 @@
   function bossStat() {
     var b = S.boss.cur;
     if (!b) return "None";
-    if (b.state === "defeat") return "Penalty -" + b.pen + "/day";
+    if (b.state === "defeat") return "Penalty -" + b.pen + "/day (" + Math.max(0, BOSS_PEN_DAYS - b.pens) + " left)";
 
     var left = Math.max(0, b.due - Date.now());
     return bossLabel(b.cat) + " · " + Math.floor(left / DAY_MS) + "d " + Math.floor((left % DAY_MS) / 36e5) + "h";
@@ -3401,14 +3674,15 @@
       if (q.done || q.pen || isRecurring(q) || !q.due || q.due >= t) return;
 
       var keys = attrList(q);
+      var pen = Math.max(5, Math.round(diffXp(q.d) / 2));
 
-      lose(OVERDUE_PENALTY, true);
+      lose(pen, true);
       keys.forEach(function (key) {
-        loseAttr(key, OVERDUE_PENALTY);
+        loseAttr(key, pen);
       });
 
-      q.pen = { xp: OVERDUE_PENALTY, a: keys.slice(), date: t };
-      toast("[PENALTY] Overdue: " + q.t + " · -" + OVERDUE_PENALTY + " EXP");
+      q.pen = { xp: pen, a: keys.slice(), date: t };
+      toast("[PENALTY] Overdue: " + q.t + " · -" + pen + " EXP");
       changed = true;
     });
 
@@ -3463,9 +3737,9 @@
 
         var rr = S.dday[rkey] || (S.dday[rkey] = {});
         if (rk === 0 && d.done) {
-          rr[d.c] = { d: 1, x: d.paid ? d.paid.xp : DAILY_XP, p: 0, r: 0 };
+          rr[d.c] = { d: 1, x: d.paid ? d.paid.xp : dailyXp(), p: 0, r: 0 };
         } else {
-          rr[d.c] = { d: 0, x: 0, p: rk < days && !isRest(rkey) ? DAILY_PENALTY : 0, r: 0 };
+          rr[d.c] = { d: 0, x: 0, p: rk < days && !isRest(rkey) ? dailyPen() : 0, r: 0 };
         }
       }
 
@@ -3480,7 +3754,7 @@
       }
 
       if (misses > 0) {
-        var xp = misses * DAILY_PENALTY;
+        var xp = misses * dailyPen();
         lose(xp, true);
         loseAttr(d.c, xp);
         by[d.c] = (by[d.c] || 0) + xp;
@@ -3525,8 +3799,15 @@
     $("lv").classList.add("on");
   }
 
+  function xlogDay() {
+    var t = today();
+    if (!S.xlog[t]) S.xlog[t] = { g: 0, l: 0 };
+    return S.xlog[t];
+  }
+
   function gain(n) {
     var ups = 0;
+    xlogDay().g += n;
     S.total += n;
     S.exp += n;
 
@@ -3550,6 +3831,7 @@
   }
 
   function lose(n, keepTotal) {
+    xlogDay().l += n;
     S.exp -= n;
 
     while (S.exp < 0 && S.level > 1) {
@@ -3653,9 +3935,10 @@
   function completeDaily(id) {
     var d = findDaily(id);
     if (!d || d.done) return;
+    if (clockBlocked()) return;
 
-    var bonus = boostXp(DAILY_XP, [d.c]);
-    var dxp = DAILY_XP + bonus;
+    var bonus = boostXp(dailyXp(), [d.c]);
+    var dxp = dailyXp() + bonus;
 
     d.done = true;
     d.paid = { xp: dxp, a: [d.c] };
@@ -3679,7 +3962,7 @@
     var d = findDaily(id);
     if (!d || !d.done) return;
 
-    var p = d.paid || { xp: DAILY_XP, a: [d.c] };
+    var p = d.paid || { xp: dailyXp(), a: [d.c] };
 
     d.done = false;
     S.doneDy = Math.max(0, S.doneDy - 1);
@@ -3724,6 +4007,7 @@
   function complete(id) {
     var q = findQuest(id);
     if (!q || q.done) return;
+    if (clockBlocked()) return;
 
     if (!availableToday(q)) {
       toast("[ERROR] This quest is scheduled for " + daysLabel(q.days || []));
@@ -3731,8 +4015,14 @@
     }
 
     var keys = attrList(q);
-    var bonus = boostXp(DIFF[q.d], keys);
-    var xp = DIFF[q.d] + bonus;
+    var base = diffXp(q.d);
+    var bonus = boostXp(base, keys);
+    var want = base + bonus;
+    var cap = capState();
+    var room = Math.max(0, questCap() - cap.q);
+    var xp = Math.min(want, room);
+    if (xp < want) bonus = Math.max(0, xp - base);
+    cap.q += xp;
     var attrUps = 0;
 
     q.done = true;
@@ -3742,7 +4032,7 @@
     S.doneQ++;
     var raised = false;
     var full = armyFull();
-    if (full) {
+    if (full || xp <= 0) {
       q.noCount = true;
     } else {
       S.qCount++;
@@ -3755,13 +4045,19 @@
     }
 
     bumpStreak();
-    var ups = gain(xp);
+    var ups = xp ? gain(xp) : 0;
 
-    keys.forEach(function (key) {
-      attrUps += gainAttr(key, xp);
-    });
+    if (xp) {
+      keys.forEach(function (key) {
+        attrUps += gainAttr(key, xp);
+      });
+    }
 
-    toast("[QUEST COMPLETE] +" + xp + " EXP" + (bonus ? " (+" + bonus + " boost)" : "") + " · " + keys.map(attrName).join(", ") + " +" + xp);
+    if (xp < want) {
+      toast("[LIMIT] Daily quest EXP cap reached (" + questCap() + "). " + (xp ? "This quest gave " + xp + " EXP." : "No EXP and no soldier progress from this one."));
+    } else {
+      toast("[QUEST COMPLETE] +" + xp + " EXP" + (bonus ? " (+" + bonus + " boost)" : "") + " · " + keys.map(attrName).join(", ") + " +" + xp);
+    }
     toast(
       raised
         ? "[ARISE] A new shadow soldier rises. Name it in the Arise tab."
@@ -3780,7 +4076,9 @@
     var q = findQuest(id);
     if (!q || !q.done) return;
 
-    var p = q.paid || { xp: DIFF[q.d], a: attrList(q) };
+    var p = q.paid || { xp: diffXp(q.d), a: attrList(q) };
+
+    if (S.cap && q.doneOn && S.cap.d === q.doneOn) S.cap.q = Math.max(0, S.cap.q - p.xp);
 
     q.done = false;
     delete q.paid;
@@ -3937,7 +4235,7 @@
   function diffOptions(sel) {
     return Object.keys(DIFF)
       .map(function (k) {
-        return '<option value="' + k + '"' + (k === sel ? " selected" : "") + ">" + k + " (+" + DIFF[k] + ")</option>";
+        return '<option value="' + k + '"' + (k === sel ? " selected" : "") + ">" + k + " (+" + diffXp(k) + ")</option>";
       })
       .join("");
   }
@@ -4205,7 +4503,7 @@
           (tags ? '<span class="tags">' + tags + "</span>" : "") +
           subList(q) +
         "</div>" +
-        '<span class="pill mono">+' + DIFF[q.d] + " EXP</span>" +
+        '<span class="pill mono">+' + diffXp(q.d) + " EXP</span>" +
         (q.done
           ? '<span class="pill" style="color: var(--ok)">Cleared</span>' +
             '<button class="btn sm" data-undo="' + q.id + '">Restore</button>'
@@ -4244,7 +4542,7 @@
   }
 
   function trainRoom(c) {
-    return Math.max(0, TRAIN_CAP - trainedXp(c));
+    return Math.max(0, trainCap() - trainedXp(c));
   }
 
   function clock(ms, up) {
@@ -4267,6 +4565,7 @@
   }
 
   function recordSession(c, secs, manual) {
+    if (clockBlocked()) return false;
     secs = Math.min(Math.floor(secs), TRAIN_MAX * 60);
 
     if (secs < TRAIN_MIN * 60) {
@@ -4274,7 +4573,7 @@
       return false;
     }
 
-    var raw = Math.floor(secs / 60) * TRAIN_RATE;
+    var raw = Math.floor(secs / 60) * scaled(TRAIN_RATE);
     var xp = Math.min(raw, trainRoom(c));
     var bonus = xp ? boostXp(xp, [c]) : 0;
     var day = today();
@@ -4473,7 +4772,7 @@
           '<label class="chip">Minutes <input type="number" id="tmin" min="' + TRAIN_MIN + '" max="' + TRAIN_MAX + '" step="1" value="' + S.train.last + '" style="width: 90px"></label>' +
         "</div>" +
         '<p class="mono" style="color: var(--tx2); font-size: 13px; margin: 0">' +
-          "Each full minute gives " + TRAIN_RATE + " EXP to " + attrName(c) + " and your main level. " +
+          "Each full minute gives " + scaled(TRAIN_RATE) + " EXP to " + attrName(c) + " and your main level. " +
           (room
             ? room + " EXP left today for this attribute."
             : "Daily cap reached: more time still counts toward your target, but gives no EXP.") +
@@ -4656,7 +4955,7 @@
   function trainNote() {
     return (
       '<p class="mono" style="color: var(--cy); font-size: 13px; margin: 8px 0 0">' +
-        "[ TRAINING ] Set a daily to Timer mode (any except Wealth) to run a timer: " + TRAIN_RATE + " EXP per minute, up to " + TRAIN_CAP +
+        "[ TRAINING ] Set a daily to Timer mode (any except Wealth) to run a timer: " + scaled(TRAIN_RATE) + " EXP per minute, up to " + trainCap() +
         " EXP per attribute each day. Give it a time target and it completes itself when you reach it. Yes / No dailies are just ticked off." +
       "</p>"
     );
@@ -4686,7 +4985,7 @@
       return trainable(a[0]) && trainedXp(a[0]) > 0;
     }).map(function (a) {
       var x = trainedXp(a[0]);
-      return a[1] + " " + x + "/" + TRAIN_CAP + (x >= TRAIN_CAP ? " (cap)" : "");
+      return a[1] + " " + x + "/" + trainCap() + (x >= trainCap() ? " (cap)" : "");
     });
 
     return (
@@ -4744,7 +5043,7 @@
           (d.o ? '<span class="desc">' + esc(d.o) + "</span>" : "") +
           prog +
         "</div>" +
-        '<span class="pill mono">+' + DAILY_XP + " EXP</span>" +
+        '<span class="pill mono">+' + dailyXp() + " EXP</span>" +
         status +
         train +
         '<button class="btn sm" data-dyedit="' + d.id + '">Edit</button>' +
@@ -4756,7 +5055,14 @@
   function stepProgress(g, s) {
     if (s.k === "dailies") return "";
 
-    var v = s.k === "q" ? S.doneQ - g.baseQ : S.streak;
+    var b0 = g.base || { b: 0, cd: 0, wk: 0, p: 0 };
+    var v =
+      s.k === "q" ? S.doneQ - g.baseQ :
+      s.k === "wk" ? S.wdays - b0.wk :
+      s.k === "cd" ? S.doneCd - b0.cd :
+      s.k === "boss" ? bossWins() - b0.b :
+      s.k === "perfect" ? perfectDays() - b0.p :
+      S.streak;
 
     v = s.done ? s.n : Math.max(0, Math.min(s.n, v));
     return " (" + v + "/" + s.n + ")";
@@ -4769,7 +5075,7 @@
   }
 
   function cdBonus(c) {
-    return c.floors.length >= 2 ? c.floors.length * 10 : 0;
+    return c.floors.length >= CD_MIN_FLOORS ? c.floors.length * scaled(CD_FLOOR_XP) : 0;
   }
 
   function cdCard(c) {
@@ -4782,7 +5088,7 @@
       .map(function (f, i) {
         var state = f.done ? "cleared" : i === n ? "current" : "locked";
         var act = "";
-        if (state === "current") act = '<button class="btn sm" data-cdclear="' + c.id + ":" + i + '">Clear floor · +' + (CD_FLOOR_XP + (i === total - 1 && !c.bonus ? cdBonus(c) : 0)) + " EXP</button>";
+        if (state === "current") act = '<button class="btn sm" data-cdclear="' + c.id + ":" + i + '">Clear floor · +' + (scaled(CD_FLOOR_XP) + (i === total - 1 && !c.bonus ? cdBonus(c) : 0)) + " EXP</button>";
         else if (state === "locked") act = '<span class="cd-lock mono">Locked</span>';
         else if (i === n - 1) act = '<button class="btn sm" data-cdundo="' + c.id + ":" + i + '">Undo</button>';
         return (
@@ -4799,9 +5105,9 @@
       '<div class="card cd' + (cleared ? " cleared" : "") + '">' +
         '<div class="cd-head">' +
           '<div class="cd-title">' + esc(c.t) +
-            "<small>" + (cleared ? "Dungeon cleared" : "Floor " + (n + 1) + " of " + total) + " · " + n + " / " + total + " cleared</small>" +
+            "<small>" + (cleared ? "Dungeon cleared" : "Floor " + (n + 1) + " of " + total) + " · " + n + " / " + total + " cleared" + cdDueText(c) + "</small>" +
           "</div>" +
-          (cleared ? "" : '<span class="pill mono">+' + (total * CD_FLOOR_XP + (c.bonus ? 0 : cdBonus(c))) + " EXP</span>") +
+          (cleared ? "" : '<span class="pill mono">+' + (total * scaled(CD_FLOOR_XP) + (c.bonus ? 0 : cdBonus(c))) + " EXP</span>") +
           '<button class="m-x" data-cdedit="' + c.id + '" aria-label="Edit ' + esc(c.t) + '">✎</button>' +
           '<button class="m-x" data-cddel="' + c.id + '" aria-label="Delete ' + esc(c.t) + '">✕</button>' +
         "</div>" +
@@ -4829,6 +5135,8 @@
       '<div class="card cd-form">' +
         '<label><span class="lbl">' + (f.id ? "Edit dungeon" : "New dungeon") + "</span>" +
         '<input id="cdName" type="text" maxlength="60" placeholder="Dungeon name, e.g. Planche Dungeon" value="' + esc(f.t) + '"></label>' +
+        '<label><span class="lbl">Deadline (optional) · missing it costs EXP</span>' +
+        '<input id="cdDue" type="date" min="' + today() + '" value="' + esc(f.due || "") + '"></label>' +
         '<span class="lbl">Floors · requirement to clear each one</span>' +
         rows +
         (f.floors.length < CD_FLOORS ? '<button class="btn sm cd-addf" data-cdfadd="1">+ Add floor</button>' : "") +
@@ -4840,10 +5148,33 @@
     );
   }
 
+  function checkDungeonDeadlines() {
+    var t = today();
+    var changed = false;
+    S.cdg.forEach(function (c) {
+      if (!c.due || c.due >= t || c.pen || cdFloorsDone(c) === c.floors.length) return;
+      var left = c.floors.length - cdFloorsDone(c);
+      var pen = Math.min(scaled(100), Math.max(5, Math.round((left * scaled(CD_FLOOR_XP)) / 2)));
+      lose(pen, true);
+      c.pen = pen;
+      toast("[PENALTY] Dungeon overdue: " + c.t + " · -" + pen + " EXP");
+      changed = true;
+    });
+    if (changed) save();
+  }
+
+  function cdDueText(c) {
+    if (!c.due || cdFloorsDone(c) === c.floors.length) return "";
+    var days = Math.round((Date.parse(c.due) - Date.parse(today())) / 864e5);
+    return days < 0 ? " · Overdue" : days === 0 ? " · Due today" : " · " + days + " day" + (days === 1 ? "" : "s") + " left";
+  }
+
   function cdSync() {
     if (!cdForm) return;
     var nm = $("cdName");
     if (nm) cdForm.t = nm.value;
+    var du = $("cdDue");
+    if (du) cdForm.due = du.value;
     document.querySelectorAll("[data-cdf]").forEach(function (el) {
       var i = +el.dataset.cdf;
       if (cdForm.floors[i]) cdForm.floors[i].t = el.value;
@@ -4855,7 +5186,7 @@
     var name = cdForm.t.trim();
     var floors = cdForm.floors
       .map(function (f) {
-        return { t: f.t.trim(), done: f.done, xp: f.xp };
+        return { t: f.t.trim(), done: f.done, xp: f.xp, on: f.on };
       })
       .filter(function (f) {
         return f.t;
@@ -4871,15 +5202,22 @@
     }
 
     var c = cdForm.id ? findCd(cdForm.id) : null;
+    var due = /^\d{4}-\d{2}-\d{2}$/.test(cdForm.due || "") ? cdForm.due : "";
     if (c) {
       c.t = name;
       c.floors = floors;
+      c.due = due;
+      if (c.pen && (!due || due >= today())) {
+        restore(c.pen);
+        toast("[SYSTEM] Deadline moved · penalty refunded · +" + c.pen + " EXP");
+        c.pen = 0;
+      }
     } else {
       if (S.cdg.length >= CD_MAX) {
         toast("[ERROR] Dungeon limit reached (" + CD_MAX + ").");
         return;
       }
-      S.cdg.push({ id: S.nextCd++, t: name, floors: floors, at: today() });
+      S.cdg.push({ id: S.nextCd++, t: name, floors: floors, at: today(), due: due, pen: 0 });
     }
     // keep floor order rule after edits
     var seen = false;
@@ -5454,14 +5792,15 @@
       el.onchange = function () {
         picked = el.dataset.bpick;
 
-        var req = generateBossLevel(picked);
-        var days = bossPrepDays(req);
-        var reward = picked === "all" ? BOSS_REWARD_ALL : BOSS_REWARD_ATTR;
+        var plan = bossPlan(picked);
+        var req = plan.req;
+        var days = plan.days;
+        var reward = bossReward(picked);
 
         $("bpv").textContent =
           bossLabel(picked) + ": Level " + bossLevelOf(picked) + " → Boss Level " + req +
-          " · " + days + " days to prepare · Reward +" + reward + " EXP · Penalty -" + BOSS_PENALTY +
-          " EXP per day if you fail.";
+          " · " + days + " days to prepare · Reward +" + reward + " EXP · Penalty -" + scaled(BOSS_PENALTY) +
+          " EXP per day for up to " + BOSS_PEN_DAYS + " days if you fail.";
         $("bgo").disabled = false;
       };
     });
@@ -5593,8 +5932,8 @@
       var e = rec && rec[d.c];
 
       if (!e) {
-        if (!hasRec && lg && lg[1] > 0 && lg[0] >= lg[1]) e = { d: 1, x: DAILY_XP, p: 0, r: 0 };
-        else if (!hasRec && lg && lg[1] > 0 && lg[0] === 0) e = { d: 0, x: 0, p: rest ? 0 : DAILY_PENALTY, r: 0 };
+        if (!hasRec && lg && lg[1] > 0 && lg[0] >= lg[1]) e = { d: 1, x: dailyXp(), p: 0, r: 0 };
+        else if (!hasRec && lg && lg[1] > 0 && lg[0] === 0) e = { d: 0, x: 0, p: rest ? 0 : dailyPen(), r: 0 };
         else e = { d: 0, x: 0, p: 0, r: 0 };
       }
 
@@ -5630,8 +5969,8 @@
     if ((e.d === 1) === on) return;
 
     if (on) {
-      var bonus = boostXp(DAILY_XP, [cat]);
-      var xp = DAILY_XP + bonus;
+      var bonus = boostXp(dailyXp(), [cat]);
+      var xp = dailyXp() + bonus;
       var back = e.p || 0;
 
       if (back) {
@@ -5695,8 +6034,8 @@
     model.rows.forEach(function (r) {
       rec[r.d.c] =
         cats.indexOf(r.d.c) >= 0
-          ? { d: 1, x: DAILY_XP, p: 0, r: 0 }
-          : { d: 0, x: 0, p: model.rest ? 0 : DAILY_PENALTY, r: 0 };
+          ? { d: 1, x: dailyXp(), p: 0, r: 0 }
+          : { d: 0, x: 0, p: model.rest ? 0 : dailyPen(), r: 0 };
     });
 
     S.dday[key] = rec;
@@ -5778,7 +6117,7 @@
                 '<div class="qt">' + esc(d.t) +
                   "<small>" + attrName(d.c) + " · " + info + "</small>" +
                 "</div>" +
-                '<span class="pill mono">+' + DAILY_XP + " EXP</span>" +
+                '<span class="pill mono">+' + dailyXp() + " EXP</span>" +
                 (e.d
                   ? '<span class="pill" style="color: var(--ok)">Done</span>' +
                     '<button class="btn sm" data-pundo="' + d.c + '">Undo</button>'
@@ -5833,6 +6172,7 @@
       }).length;
 
       return (
+        clockBanner() +
         bossAlert() +
         backupBanner() +
         budgetAlert() +
@@ -5856,6 +6196,7 @@
         "</div>" +
 
         todayCardHtml() +
+        reportHtml() +
 
         '<div class="grid" style="margin-bottom: 16px">' +
           '<div class="stat"><span class="lbl">Dailies today</span><b>' + dyDone + " / " + dyActive.length + "</b></div>" +
@@ -5867,6 +6208,7 @@
             '<div class="stat"><span class="lbl">Quests done</span><b>' + S.doneQ + "</b></div>" +
             '<div class="stat"><span class="lbl">Dungeons cleared</span><b>' + (S.doneD + S.doneCd) + "</b></div>" +
             '<div class="stat"><span class="lbl">Total EXP</span><b>' + S.total + "</b></div>" +
+            '<div class="stat"><span class="lbl">Next milestone</span><b style="font-size: 16px">' + esc(nextMilestone()) + "</b></div>" +
             '<div class="stat"><span class="lbl">Next soldier</span><b style="font-size: 20px">' + (armyFull() ? "Full" : questProg() + " / " + SOLDIER_QUOTA) + "</b></div>" +
             (S.rebirths ? '<div class="stat"><span class="lbl">Rebirths</span><b style="color: #FACC15">' + S.rebirths + "</b></div>" : "") +
           "</div>" +
@@ -5934,7 +6276,7 @@
           "</div>" +
           '<div class="bar"><i style="width: ' + pct + '%"></i></div>' +
           '<p class="mono" style="color: var(--warn); font-size: 13px; margin: 8px 0 0">' +
-            "[ NON-NEGOTIABLE ] Each daily gives +" + DAILY_XP + " EXP. Every task due today and left undone at midnight costs -" + DAILY_PENALTY + " EXP." +
+            "[ NON-NEGOTIABLE ] Each daily gives +" + dailyXp() + " EXP. Every task due today and left undone at midnight costs -" + dailyPen() + " EXP." +
           "</p>" +
           penalty +
           trainNote() +
@@ -6620,68 +6962,12 @@
           "</div>" +
         "</div>" +
 
-        '<details class="fold" data-fold="adv"' + (foldOpen.adv ? " open" : "") + "><summary>Advanced tools</summary>" +
+        '<details class="fold" data-fold="adv"' + (foldOpen.adv ? " open" : "") + "><summary>Danger zone</summary>" +
 
         '<div class="card">' +
-          '<div class="lbl" style="margin-bottom: 8px">Edit streak</div>' +
           '<p class="mono" style="color: var(--mu); font-size: 12px; margin-top: 0">' +
-            "A streak above 0 counts as active through yesterday, so your next quest today continues it." +
+            "The System has no cheat codes. Progress is earned." +
           "</p>" +
-          '<form id="sf" class="row">' +
-            '<label class="chip">Current <input type="number" min="0" step="1" id="sk_cur" value="' + S.streak + '" ' + numStyle + "></label>" +
-            '<label class="chip">Longest <input type="number" min="0" step="1" id="sk_best" value="' + S.longest + '" ' + numStyle + "></label>" +
-            '<button class="btn">Save streak</button>' +
-          "</form>" +
-        "</div>" +
-
-        '<div class="card">' +
-          '<div class="lbl" style="margin-bottom: 8px">Edit EXP</div>' +
-          '<p class="mono" style="color: var(--warn); font-size: 13px; margin-top: 0">' +
-            "[ NOTICE ] Be honest, Player. The System can’t stop you from editing, but the only one you fool is yourself. Use this to fix mistakes, not to cheat. hahaha" +
-          "</p>" +
-          '<form id="ef">' +
-            '<div class="row" style="margin-bottom: 8px">' +
-              '<span style="width: 120px"></span>' +
-              '<span class="lbl" style="width: 90px">Level</span>' +
-              '<span class="lbl" style="width: 90px">EXP</span>' +
-            "</div>" +
-            '<div class="row" style="margin-bottom: 8px">' +
-              '<span style="width: 120px; font-weight: 600">Main level</span>' +
-              '<input type="number" min="1" step="1" id="el_main" value="' + S.level + '" ' + numStyle + ">" +
-              '<input type="number" min="0" step="1" id="ex_main" value="' + S.exp + '" ' + numStyle + ">" +
-              '<span class="mono" style="color: var(--mu); font-size: 12px">EXP must be below ' + need(S.level) + "</span>" +
-            "</div>" +
-            attrEdit +
-            '<button class="btn" style="margin-top: 8px">Save EXP changes</button>' +
-          "</form>" +
-        "</div>" +
-
-        '<div class="card">' +
-          '<div class="lbl" style="margin-bottom: 8px">Edit stats</div>' +
-          '<p class="mono" style="color: var(--warn); font-size: 13px; margin-top: 0">' +
-            "[ NOTICE ] Same rule as above: fix mistakes, don’t fake progress." +
-          "</p>" +
-          '<form id="stf" class="row">' +
-            '<label class="chip">Total EXP <input type="number" min="0" step="1" id="st_total" value="' + S.total + '" ' + statStyle + "></label>" +
-            '<label class="chip">Quests done <input type="number" min="0" step="1" id="st_q" value="' + S.doneQ + '" ' + statStyle + "></label>" +
-            '<label class="chip">Rank dungeons cleared <input type="number" min="0" step="1" id="st_d" value="' + S.doneD + '" ' + statStyle + "></label>" +
-            '<label class="chip">Created <input type="date" id="st_c" max="' + today() + '" value="' + S.created.slice(0, 10) + '"></label>' +
-            '<label class="chip">Rank <select id="st_r">' +
-              DORDER.map(function (r) {
-                return '<option value="' + r + '"' + (r === S.rank ? " selected" : "") + ">" + r + "</option>";
-              }).join("") +
-            "</select></label>" +
-            '<button class="btn">Save stats</button>' +
-          "</form>" +
-        "</div>" +
-
-        '<div class="card">' +
-          '<div class="lbl" style="margin-bottom: 8px">Penalty tools</div>' +
-          penaltyBody +
-        "</div>" +
-
-        '<div class="card">' +
-          '<div class="lbl" style="margin-bottom: 8px">Danger zone</div>' +
           '<button class="btn red" id="rs">Reset all progress</button>' +
         "</div>" +
         "</details>"
@@ -7093,7 +7379,7 @@
         out.level = lx[0];
         out.exp = lx[1];
       }
-      ["total", "doneQ", "doneD", "doneDy", "doneCd", "hCount"].forEach(function (k) {
+      ["total", "doneQ", "doneD", "doneDy", "doneCd", "hCount", "wdays"].forEach(function (k) {
         if (mgBothChanged(B[k], L[k], R[k])) out[k] = Math.max(0, mgDelta(B[k], L[k], R[k]));
       });
       if (mgObj(B.attrs) && mgObj(B.aexp) && mgObj(L.attrs) && mgObj(R.attrs) && mgObj(L.aexp) && mgObj(R.aexp)) {
@@ -7510,11 +7796,21 @@
     sfx("clear");
   }
 
+  // A boss comes every Sunday. If the app wasn't opened on Sunday, it arrives the next time you open it.
   function autoBoss() {
-    var t = today();
-    if (!S.bossOpen || S.boss.cur || S.boss.auto === t) return;
-    if (new Date().getDay() !== 0) return;
-    S.boss.auto = t;
+    if (!S.bossOpen) return;
+    var d = new Date();
+    d.setDate(d.getDate() - d.getDay());
+    var sunday = keyOf(d);
+
+    if (!S.boss.auto) {
+      S.boss.auto = sunday === today() ? "" : sunday;
+      if (S.boss.auto) save();
+      if (!(sunday === today())) return;
+    }
+    if (S.boss.cur || S.boss.auto >= sunday) return;
+
+    S.boss.auto = sunday;
     summonBoss(BOSS_CATS[Math.floor(Math.random() * BOSS_CATS.length)]);
     save();
   }
@@ -7655,15 +7951,70 @@
     return pages[h] ? h : "dashboard";
   }
 
+  var clockBad = false;
+  var SEEN_KEY = "soloSystem.seen";
+
+  function clockBlocked() {
+    if (!clockBad) return false;
+    toast("[ERROR] Your device clock looks wrong. Fix the date and time to keep earning EXP.");
+    sfx("error");
+    return true;
+  }
+
+  function clockBanner() {
+    return clockBad
+      ? '<div class="card" style="border-color: var(--bad)"><div class="lbl" style="color: var(--bad)">[ CLOCK ]</div>' +
+        '<p style="margin: 6px 0 0">Your device date or time does not match real time. EXP, penalties and day changes are paused until it is fixed.</p></div>'
+      : "";
+  }
+
+  function clockCheck(serverMs) {
+    var now = Date.now();
+    var seen = 0;
+    try {
+      seen = +localStorage.getItem(SEEN_KEY) || 0;
+    } catch (e) {}
+
+    var bad = seen > 0 && now < seen - 5 * 60000;
+    if (serverMs && Math.abs(serverMs - now) > 10 * 60000) bad = true;
+
+    if (!bad) {
+      try {
+        localStorage.setItem(SEEN_KEY, String(Math.max(seen, now)));
+      } catch (e) {}
+    }
+
+    if (bad !== clockBad) {
+      clockBad = bad;
+      if (S) render();
+    }
+  }
+
+  function clockProbe() {
+    clockCheck(0);
+    try {
+      fetch(location.pathname, { method: "HEAD", cache: "no-store" })
+        .then(function (r) {
+          var d = r.headers.get("Date");
+          if (d && Date.parse(d)) clockCheck(Date.parse(d));
+        })
+        .catch(function () {});
+    } catch (e) {}
+  }
+
   function render() {
-    rollDay();
+    if (!clockBad) rollDay();
     resetRecurring();
     resetHabitSubs();
     checkOverdue();
+    checkDungeonDeadlines();
+    updateWorkoutXp();
     evaluateBoss();
     ensureTrial();
     updateTrials();
     updateTitles();
+    updateMilestones();
+    updateStreakMilestones();
     updateElites();
     updateRebirth();
     updateBossUnlock();
@@ -7693,7 +8044,7 @@
 
     wire();
     var wkHost = $("wk");
-    if (wkHost && window.WorkoutUI) window.WorkoutUI.mount(wkHost, S, save);
+    if (wkHost && window.WorkoutUI) window.WorkoutUI.mount(wkHost, S, workoutSaved);
     var muHost = $("mu");
     if (muHost && window.MuscleUI) window.MuscleUI.mount(muHost, S);
     updateBossCountdown();
@@ -7848,9 +8199,11 @@
     onEach(v, "[data-fclaim]", function (b) {
       var d = b.dataset.fclaim;
       if (S.food.paid[d] || !foodMet(d)) return;
-      S.food.paid[d] = FOOD_XP;
-      var ups = gain(FOOD_XP);
-      toast("[SYSTEM] Food goals met · +" + FOOD_XP + " EXP");
+      if (clockBlocked()) return;
+      var fxp = scaled(FOOD_XP);
+      S.food.paid[d] = fxp;
+      var ups = gain(fxp);
+      toast("[SYSTEM] Food goals met · +" + fxp + " EXP");
       sfx(ups ? "clear" : "accept");
       save();
       render();
@@ -8256,7 +8609,7 @@
     });
 
     onEach(v, "[data-cdnew]", function () {
-      cdForm = cdForm && !cdForm.id ? null : { id: 0, t: "", floors: [{ t: "", done: false }] };
+      cdForm = cdForm && !cdForm.id ? null : { id: 0, t: "", due: "", floors: [{ t: "", done: false }] };
       sfx("tick");
       render();
     });
@@ -8267,8 +8620,9 @@
       cdForm = {
         id: c.id,
         t: c.t,
+        due: c.due || "",
         floors: c.floors.map(function (f) {
-          return { t: f.t, done: f.done, xp: f.xp };
+          return { t: f.t, done: f.done, xp: f.xp, on: f.on };
         })
       };
       sfx("tick");
@@ -8311,22 +8665,40 @@
       var c = findCd(+p[0]);
       var i = +p[1];
       if (!c || !c.floors[i] || c.floors[i].done || cdFloorsDone(c) !== i) return;
+      if (clockBlocked()) return;
       c.floors[i].done = true;
-      c.floors[i].xp = CD_FLOOR_XP;
-      var xp = CD_FLOOR_XP;
+      var want = scaled(CD_FLOOR_XP);
       var finished = cdFloorsDone(c) === c.floors.length;
+      var cap = capState();
+      var bonusNow = 0;
       if (finished) {
         c.doneOn = today();
-        if (!c.counted) {
+        c.seen = true;
+        if (c.pen) {
+          restore(c.pen);
+          toast("[SYSTEM] Late penalty refunded · +" + c.pen + " EXP");
+          c.pen = 0;
+        }
+        if (!c.counted && c.floors.length >= CD_MIN_FLOORS && cap.dc < CD_COUNT_DAY) {
           c.counted = true;
           S.doneCd++;
+          cap.dc++;
         }
-        if (!c.bonus) {
-          c.bonus = cdBonus(c);
-          xp += c.bonus;
-        }
+        if (!c.bonus) bonusNow = cdBonus(c);
       }
-      var ups = gain(xp);
+      var room = Math.max(0, dungeonCap() - cap.dg);
+      var floorXp = Math.min(want, room);
+      var xp = floorXp;
+      if (bonusNow) {
+        var bonusPaid = Math.min(bonusNow, Math.max(0, room - floorXp));
+        c.bonus = bonusPaid;
+        xp += bonusPaid;
+      }
+      cap.dg += xp;
+      c.floors[i].xp = floorXp;
+      c.floors[i].on = today();
+      var ups = xp ? gain(xp) : 0;
+      if (xp < want + bonusNow) toast("[LIMIT] Daily dungeon EXP cap reached (" + dungeonCap() + ").");
       if (finished) {
         toast("[DUNGEON CLEARED] " + c.t + " · +" + xp + " EXP");
         if (!ups) overlay("★", "DUNGEON CLEARED", c.t);
@@ -8345,7 +8717,10 @@
       var i = +p[1];
       if (!c || !c.floors[i] || !c.floors[i].done || cdFloorsDone(c) !== i + 1) return;
       var back = c.floors[i].xp || 0;
-      if (cdFloorsDone(c) === c.floors.length) {
+      var fullNow = cdFloorsDone(c) === c.floors.length;
+      var capBack = back + (fullNow ? c.bonus || 0 : 0);
+      if (S.cap && c.floors[i].on === S.cap.d) S.cap.dg = Math.max(0, S.cap.dg - capBack);
+      if (fullNow) {
         back += c.bonus || 0;
         c.bonus = 0;
         if (c.counted) {
@@ -9043,7 +9418,10 @@
   }, 1000);
 
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) checkDay();
+    if (!document.hidden) {
+      clockProbe();
+      checkDay();
+    }
   });
 
   window.addEventListener("focus", checkDay);
@@ -9090,8 +9468,10 @@
     function go() {
       if (started) return;
       started = true;
+      clockCheck(0);
       render();
       boot();
+      clockProbe();
     }
 
     if (syncOn && navigator.onLine) {
