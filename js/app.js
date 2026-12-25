@@ -265,6 +265,10 @@
   var moneyMonth = null;
   var moneyFilter = "all";
   var moneyWallet = "all";
+  var GOLD_RATE = 1;
+  var SHOP_MAX = 50;
+  var SHOP_LOG_MAX = 100;
+  var shopEdit = 0;
   var mgmtTab = "";
   var mgGoto = "";
   var dgMode = "";
@@ -1413,6 +1417,133 @@
     F.log[date].push({ id: F.nextL++, fid: food.id, n: food.n, cal: food.cal, p: food.p, c: food.c, q: qty });
   }
 
+  function shopHtml() {
+    var g = S.gold || 0;
+    var html =
+      '<div class="card shp-bal">' +
+        "<div>" +
+          '<span class="lbl">Gold</span>' +
+          '<div class="big shp-gold">' + g + "</div>" +
+        "</div>" +
+        '<p class="m-muted" style="margin: 0">You earn gold from the EXP you earn (about 1 gold per EXP, adjusted for your level) and lose it if you undo a completed task. Penalties never take gold. Spend it on rewards you set yourself.</p>' +
+      "</div>" +
+      '<div class="card fd-form">' +
+        '<div class="lbl">Add an item</div>' +
+        '<div class="fd-nums">' +
+          '<input id="shpN" type="text" maxlength="40" placeholder="e.g. Favorite snack">' +
+          '<input id="shpP" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Price in gold">' +
+        "</div>" +
+        '<button class="btn" id="shpAdd">Add to shop</button>' +
+      "</div>";
+
+    if (!S.shop.length) {
+      html += '<div class="card m-empty">The shop is empty. Add the rewards you want to buy in real life, and set their price.</div>';
+    } else {
+      html += '<div class="card"><div class="lbl" style="margin-bottom: 8px">Items</div>';
+      S.shop.forEach(function (it) {
+        if (shopEdit === it.id) {
+          html +=
+            '<div class="shp-row">' +
+              '<input id="shpEN" type="text" maxlength="40" value="' + esc(it.n) + '">' +
+              '<input id="shpEP" type="number" min="1" max="1000000" step="1" inputmode="numeric" value="' + it.p + '">' +
+              '<button class="btn sm" data-shpsave="' + it.id + '">Save</button>' +
+              '<button class="btn sm" data-shpcancel="1">Cancel</button>' +
+            "</div>";
+          return;
+        }
+        var can = g >= it.p;
+        html +=
+          '<div class="shp-row">' +
+            '<span class="shp-n">' + esc(it.n) + "</span>" +
+            '<b class="mono shp-p">' + it.p + " gold</b>" +
+            '<button class="btn sm"' + (can ? "" : " disabled") + ' data-shpbuy="' + it.id + '">' + (can ? "Buy" : "Need " + (it.p - g)) + "</button>" +
+            '<button class="btn sm" data-shpedit="' + it.id + '" aria-label="Edit">Edit</button>' +
+            '<button class="m-x" data-shpdel="' + it.id + '" aria-label="Remove">✕</button>' +
+          "</div>";
+      });
+      html += "</div>";
+    }
+
+    var log = S.shopLog.slice(-20).reverse();
+    if (log.length) {
+      html += '<div class="card"><div class="lbl" style="margin-bottom: 8px">Recent purchases</div>';
+      log.forEach(function (e) {
+        html +=
+          '<div class="shp-row">' +
+            '<span class="shp-n">' + esc(e.n) + ' <small class="m-muted">' + esc(e.on) + "</small></span>" +
+            '<b class="mono shp-p">-' + e.p + "</b>" +
+            (e.on === today() ? '<button class="btn sm" data-shpref="' + e.id + '">Refund</button>' : "") +
+          "</div>";
+      });
+      html += "</div>";
+    }
+    return html;
+  }
+
+  function shopFind(id) {
+    return S.shop.filter(function (x) { return x.id === +id; })[0];
+  }
+
+  function shopBuy(id) {
+    var it = shopFind(id);
+    if (!it) return;
+    if ((S.gold || 0) < it.p) return toast("[ERROR] Not enough gold.");
+    var d = openDialog(
+      '<p class="mono">[ SHOP ] Spend <b>' + it.p + " gold</b> on <b>" + esc(it.n) + "</b>?</p>" +
+      '<p class="mono" style="font-size: 13px; color: var(--tx2)">Gold left after buying: ' + (S.gold - it.p) + "</p>" +
+      '<div class="row"><button class="btn" id="shy">Buy</button><button class="btn" id="shn">Cancel</button></div>',
+      false
+    );
+    $("shn").onclick = function () { d.close(); };
+    $("shy").onclick = function () {
+      d.close();
+      if ((S.gold || 0) < it.p) return toast("[ERROR] Not enough gold.");
+      S.gold -= it.p;
+      S.shopLog.push({ id: S.nextShopL++, n: it.n, p: it.p, on: today(), ts: Date.now() });
+      if (S.shopLog.length > SHOP_LOG_MAX) S.shopLog = S.shopLog.slice(-SHOP_LOG_MAX);
+      save();
+      sfx("accept");
+      toast("[SHOP] Bought " + it.n + " · -" + it.p + " gold");
+      render();
+    };
+  }
+
+  function shopAdd() {
+    var n = $("shpN").value.trim();
+    var p = Math.floor(parseFloat($("shpP").value));
+    if (!n) return toast("[ERROR] Enter the item name.");
+    if (!(p >= 1 && p <= 1000000)) return toast("[ERROR] Enter a price of at least 1 gold.");
+    if (S.shop.length >= SHOP_MAX) return toast("[ERROR] The shop is full (" + SHOP_MAX + " items).");
+    S.shop.push({ id: S.nextShop++, n: n.slice(0, 40), p: p });
+    save();
+    sfx("accept");
+    render();
+  }
+
+  function shopSaveEdit(id) {
+    var it = shopFind(id);
+    if (!it) return;
+    var n = $("shpEN").value.trim();
+    var p = Math.floor(parseFloat($("shpEP").value));
+    if (!n) return toast("[ERROR] Enter the item name.");
+    if (!(p >= 1 && p <= 1000000)) return toast("[ERROR] Enter a price of at least 1 gold.");
+    it.n = n.slice(0, 40);
+    it.p = p;
+    shopEdit = 0;
+    save();
+    render();
+  }
+
+  function shopRefund(id) {
+    var e = S.shopLog.filter(function (x) { return x.id === +id; })[0];
+    if (!e || e.on !== today()) return;
+    S.shopLog = S.shopLog.filter(function (x) { return x !== e; });
+    S.gold += e.p;
+    save();
+    toast("[SHOP] Refunded " + e.n + " · +" + e.p + " gold");
+    render();
+  }
+
   function mgmtMenuHtml() {
     var total = habitsOn(today()).length;
     var blocks = [
@@ -1420,7 +1551,8 @@
       ["muscles", "Muscles", "Rank and level for each muscle", ""],
       ["money", "Money", "Wallets, budget and spending", ""],
       ["habits", "Habits", "Calendar, morning, afternoon and evening", total ? habitsToday() + " / " + total + " today" : ""],
-      ["food", "Food", "Log meals, BMI and daily calorie, protein and carb targets", S.food.target ? foodTotals(today()).cal + " / " + S.food.target.cal + " kcal today" : ""]
+      ["food", "Food", "Log meals, BMI and daily calorie, protein and carb targets", S.food.target ? foodTotals(today()).cal + " / " + S.food.target.cal + " kcal today" : ""],
+      ["shop", "Shop", "Spend your gold on rewards you set yourself", S.gold + " gold"]
     ];
     return (
       '<div class="mg-grid">' +
@@ -2953,6 +3085,36 @@
         : null;
     s.food = fd;
 
+    s.gold = typeof s.gold === "number" && isFinite(s.gold) ? Math.max(-100000, Math.min(1e9, Math.floor(s.gold))) : 0;
+    s.gf = typeof s.gf === "number" && s.gf >= 0 && s.gf < 1 ? s.gf : 0;
+    var shp = Array.isArray(s.shop) ? s.shop : [];
+    var shpOut = [];
+    var shpMax = 0;
+    shp.forEach(function (it) {
+      if (!it || typeof it !== "object" || shpOut.length >= 50) return;
+      var nm = typeof it.n === "string" ? it.n.trim().slice(0, 40) : "";
+      var pr = Math.floor(+it.p);
+      var id = Math.floor(+it.id);
+      if (!nm || !(pr >= 1 && pr <= 1000000) || !(id >= 1)) return;
+      shpOut.push({ id: id, n: nm, p: pr });
+      if (id > shpMax) shpMax = id;
+    });
+    s.shop = shpOut;
+    s.nextShop = Math.max(shpMax + 1, Math.floor(+s.nextShop) || 1);
+    var sl = Array.isArray(s.shopLog) ? s.shopLog : [];
+    var slOut = [];
+    var slMax = 0;
+    sl.forEach(function (it) {
+      if (!it || typeof it !== "object") return;
+      var id = Math.floor(+it.id);
+      var pr = Math.floor(+it.p);
+      if (!(id >= 1) || !(pr >= 1)) return;
+      slOut.push({ id: id, n: typeof it.n === "string" ? it.n.slice(0, 40) : "", p: pr, on: typeof it.on === "string" ? it.on.slice(0, 10) : "", ts: +it.ts || 0 });
+      if (id > slMax) slMax = id;
+    });
+    s.shopLog = slOut.slice(-100);
+    s.nextShopL = Math.max(slMax + 1, Math.floor(+s.nextShopL) || 1);
+
     s.wfrom = typeof s.wfrom === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.wfrom) ? s.wfrom : localDay(0);
     var wx = s.wxp && typeof s.wxp === "object" && !Array.isArray(s.wxp) ? s.wxp : {};
     s.wxp = {};
@@ -3807,6 +3969,10 @@
 
   function gain(n) {
     var ups = 0;
+    var gv = (n / rmult()) * GOLD_RATE + (S.gf || 0);
+    var gi = Math.floor(gv);
+    S.gf = gv - gi;
+    S.gold = (S.gold || 0) + gi;
     xlogDay().g += n;
     S.total += n;
     S.exp += n;
@@ -3832,6 +3998,7 @@
 
   function lose(n, keepTotal) {
     xlogDay().l += n;
+    if (!keepTotal) S.gold = (S.gold || 0) - Math.round((n / rmult()) * GOLD_RATE);
     S.exp -= n;
 
     while (S.exp < 0 && S.level > 1) {
@@ -6142,13 +6309,14 @@
 
   var pages = {
     management: function () {
-      var names = { workout: "Workout", muscles: "Muscles", money: "Money", habits: "Habits", food: "Food" };
+      var names = { workout: "Workout", muscles: "Muscles", money: "Money", habits: "Habits", food: "Food", shop: "Shop" };
       if (!names[mgmtTab]) return mgmtMenuHtml();
       var body =
         mgmtTab === "money" ? pages.money() :
         mgmtTab === "muscles" ? '<div id="mu"></div>' :
         mgmtTab === "habits" ? habitsHtml() :
         mgmtTab === "food" ? foodHtml() :
+        mgmtTab === "shop" ? shopHtml() :
         '<div id="wk"></div>';
       if (mgmtTab === "habits" && hbSlot) return body;
       return (
@@ -6191,6 +6359,7 @@
             '<div class="bar"><i style="width: ' + pct + '%"></i></div>' +
             '<div class="mono" style="color: var(--tx2); font-size: 13px">' +
               S.exp + " / " + n + " EXP" +
+              ' · <span style="color: #FACC15">' + S.gold + " gold</span>" +
             "</div>" +
           "</div>" +
         "</div>" +
@@ -7367,7 +7536,7 @@
       var v;
       if (k === "workouts") v = mgWorkouts(b, L[k], R[k]);
       else if (k === "split") v = mgAtomic(b, L[k], R[k], nl);
-      else if (k === "cdg" && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
+      else if ((k === "cdg" || k === "shop" || k === "shopLog") && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
       else v = mgVal(b, L[k], R[k], nl);
       if (v !== undefined) out[k] = v;
     });
@@ -7399,6 +7568,8 @@
         });
       }
     }
+
+    if (B && typeof B.gold === "number" && mgBothChanged(B.gold, L.gold, R.gold)) out.gold = B.gold + (L.gold - B.gold) + (R.gold - B.gold);
 
     out.updatedAt = Math.max(Date.now(), (L.updatedAt || 0) + 1, (R.updatedAt || 0) + 1);
     return out;
@@ -8252,6 +8423,20 @@
       mgmtTab = b.dataset.mgopen;
       hbHome();
       sfx("tick");
+      render();
+    });
+
+    onEach(v, "#shpAdd", function () { shopAdd(); });
+    onEach(v, "[data-shpbuy]", function (b) { shopBuy(b.dataset.shpbuy); });
+    onEach(v, "[data-shpedit]", function (b) { shopEdit = +b.dataset.shpedit; render(); });
+    onEach(v, "[data-shpcancel]", function () { shopEdit = 0; render(); });
+    onEach(v, "[data-shpsave]", function (b) { shopSaveEdit(b.dataset.shpsave); });
+    onEach(v, "[data-shpref]", function (b) { shopRefund(b.dataset.shpref); });
+    onEach(v, "[data-shpdel]", function (b) {
+      var it = shopFind(b.dataset.shpdel);
+      if (!it || !confirm("Remove " + it.n + " from the shop?")) return;
+      S.shop = S.shop.filter(function (x) { return x !== it; });
+      save();
       render();
     });
 
