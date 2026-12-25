@@ -883,7 +883,6 @@ dialog.m-dlg::backdrop {
   cursor: default;
 }
 
-/* Normal dungeons */
 .cd-head {
   display: flex;
   align-items: center;
@@ -986,7 +985,6 @@ dialog.m-dlg::backdrop {
   align-self: flex-start;
 }
 
-/* Cleaner sidebar */
 nav a.sys {
   padding: 8px 12px;
   color: var(--mu);
@@ -1009,7 +1007,6 @@ nav a.sep {
   border-top-color: var(--bd);
 }
 
-/* Tabs for grouped pages (Challenges, Hunter) */
 .subtabs {
   display: flex;
   flex-wrap: wrap;
@@ -1047,7 +1044,6 @@ nav a.sep {
   border-color: rgba(250, 204, 21, 0.5);
 }
 
-/* Today card on the dashboard */
 .td-sec {
   padding: 10px 0;
   border-top: 1px solid var(--bd);
@@ -1108,7 +1104,6 @@ nav a.sep {
   cursor: pointer;
 }
 
-/* Softer, quieter cards */
 .card {
   border-color: rgba(30, 48, 74, 0.9);
 }
@@ -1140,12 +1135,10 @@ nav a.sep {
   grid-column: 1 / -1;
 }
 
-/* tab strip must span the whole row on grid pages (Attributes, Arise, ...) */
 .subtabs {
   grid-column: 1 / -1;
 }
 
-/* Food tracker */
 .fd-date {
   display: flex;
   align-items: center;
@@ -1347,7 +1340,6 @@ nav a.sep {
   font-size: 13px;
 }
 
-/* Monthly progress */
 .m-pg { margin: 16px 0 6px; }
 .m-pcard { border: 1px solid var(--bd); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .m-ph { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -1357,3 +1349,12 @@ nav a.sep {
 .m-pgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
 .m-pgrid .stat b { font-size: 14px; }
 .m-pnote { margin: 0 0 8px; }
+
+.shp-bal { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.shp-gold { font-size: 40px; color: #FACC15; }
+.shp-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--bd); }
+.shp-row:first-of-type { border-top: 0; }
+.shp-row input { flex: 1; min-width: 0; }
+.shp-n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.shp-p { color: #FACC15; white-space: nowrap; }
+.shp-row .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
