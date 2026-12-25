@@ -265,7 +265,7 @@
   var moneyMonth = null;
   var moneyFilter = "all";
   var moneyWallet = "all";
-  var GOLD_RATE = 1;
+  var GOLD_RATE = 0.1;
   var SHOP_MAX = 50;
   var SHOP_LOG_MAX = 100;
   var shopEdit = 0;
@@ -1425,7 +1425,7 @@
           '<span class="lbl">Gold</span>' +
           '<div class="big shp-gold">' + g + "</div>" +
         "</div>" +
-        '<p class="m-muted" style="margin: 0">You earn gold from the EXP you earn (about 1 gold per EXP, adjusted for your level) and lose it if you undo a completed task. Penalties never take gold. Spend it on rewards you set yourself.</p>' +
+        '<p class="m-muted" style="margin: 0">You earn gold from the EXP you earn (10 EXP = 1 gold, adjusted for your level) and lose it if you undo a completed task. Penalties never take gold. Spend it on rewards you set yourself.</p>' +
       "</div>" +
       '<div class="card fd-form">' +
         '<div class="lbl">Add an item</div>' +
@@ -3998,7 +3998,12 @@
 
   function lose(n, keepTotal) {
     xlogDay().l += n;
-    if (!keepTotal) S.gold = (S.gold || 0) - Math.round((n / rmult()) * GOLD_RATE);
+    if (!keepTotal) {
+      var gv = (S.gf || 0) - (n / rmult()) * GOLD_RATE;
+      var gi = Math.floor(gv);
+      S.gf = gv - gi;
+      S.gold = (S.gold || 0) + gi;
+    }
     S.exp -= n;
 
     while (S.exp < 0 && S.level > 1) {
