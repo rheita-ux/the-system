@@ -266,6 +266,14 @@
   var moneyFilter = "all";
   var moneyWallet = "all";
   var GOLD_RATE = 0.1;
+  var MIS_REWARD = 50;
+  var MIS_PEN = 100;
+  var MIS_BONUS7 = 150;
+  var EM_REWARD = 100;
+  var EM_PEN = 50;
+  var EM_HOURS = 3;
+  var EM_CHANCE = 40;
+  var MIS_KINDS = ["q", "dy", "hb", "wk", "xp", "food"];
   var SHOP_MAX = 50;
   var SHOP_LOG_MAX = 100;
   var shopEdit = 0;
@@ -3114,6 +3122,21 @@
     });
     s.shopLog = slOut.slice(-100);
     s.nextShopL = Math.max(slMax + 1, Math.floor(+s.nextShopL) || 1);
+
+    var ms = s.mis && typeof s.mis === "object" && !Array.isArray(s.mis) ? s.mis : null;
+    if (ms && /^\d{4}-\d{2}-\d{2}$/.test(ms.d) && ["q", "dy", "hb", "wk", "xp", "food"].indexOf(ms.k) >= 0) {
+      var em0 = ms.em && typeof ms.em === "object" && ["q", "dy", "hb", "xp"].indexOf(ms.em.k) >= 0 ? ms.em : null;
+      s.mis = {
+        d: ms.d, k: ms.k, n: Math.max(1, Math.floor(+ms.n) || 1), b: +ms.b || 0, ok: ms.ok ? 1 : 0,
+        st: Math.max(0, Math.floor(+ms.st) || 0), lf: Math.max(0, Math.floor(+ms.lf) || 0), seen: typeof ms.seen === "string" ? ms.seen : "",
+        em: em0 ? {
+          k: em0.k, n: Math.max(1, Math.floor(+em0.n) || 1), b: +em0.b || 0, at: Math.max(0, Math.min(23, Math.floor(+em0.at) || 0)),
+          on: +em0.on || 0, due: +em0.due || 0, ok: em0.ok ? 1 : 0, fail: em0.fail ? 1 : 0, dead: em0.dead ? 1 : 0, shown: em0.shown ? 1 : 0
+        } : null
+      };
+    } else {
+      s.mis = null;
+    }
 
     s.wfrom = typeof s.wfrom === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.wfrom) ? s.wfrom : localDay(0);
     var wx = s.wxp && typeof s.wxp === "object" && !Array.isArray(s.wxp) ? s.wxp : {};
@@ -6369,6 +6392,7 @@
           "</div>" +
         "</div>" +
 
+        missionCardHtml() +
         todayCardHtml() +
         reportHtml() +
 
@@ -7540,7 +7564,7 @@
       var b = B ? B[k] : undefined;
       var v;
       if (k === "workouts") v = mgWorkouts(b, L[k], R[k]);
-      else if (k === "split") v = mgAtomic(b, L[k], R[k], nl);
+      else if (k === "split" || k === "mis") v = mgAtomic(b, L[k], R[k], nl);
       else if ((k === "cdg" || k === "shop" || k === "shopLog") && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
       else v = mgVal(b, L[k], R[k], nl);
       if (v !== undefined) out[k] = v;
@@ -8178,6 +8202,229 @@
     } catch (e) {}
   }
 
+  // ---- System mission (assigned, not chosen) ----
+  function misHash(str) {
+    var h = 7;
+    for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  function misOk(k) {
+    if (k === "dy") return S.dailies.length > 0;
+    if (k === "hb") return habitsOn(today()).length > 0;
+    if (k === "food") return !!S.food.target;
+    return true;
+  }
+
+  function misAmount(k, em) {
+    if (k === "q") return em ? 2 : Math.min(5, 2 + Math.floor(S.level / 20));
+    if (k === "dy") return Math.min(em ? 2 : 3, S.dailies.length) || 1;
+    if (k === "hb") return Math.min(em ? 2 : 4, habitsOn(today()).length) || 1;
+    if (k === "xp") return scaled(em ? 40 : 60);
+    return 1;
+  }
+
+  function misMetric(k) {
+    if (k === "q") return S.doneQ;
+    if (k === "dy") return S.doneDy;
+    if (k === "hb") return S.hCount;
+    if (k === "wk") return S.wdays;
+    if (k === "xp") return xlogDay().g;
+    return S.food.paid[today()] ? 1 : 0;
+  }
+
+  function misText(k, n) {
+    if (k === "q") return "Complete " + n + " quests";
+    if (k === "dy") return "Complete " + n + " dailies";
+    if (k === "hb") return "Complete " + n + " habits";
+    if (k === "wk") return "Train: log a workout with 9 or more sets";
+    if (k === "xp") return "Earn " + n + " EXP";
+    return "Log your meals and claim the food reward";
+  }
+
+  function misPick(seed, avoid, pool0) {
+    var pool = pool0.filter(function (k) { return k !== avoid && misOk(k); });
+    if (!pool.length) pool = ["xp"];
+    return pool[misHash(seed) % pool.length];
+  }
+
+  function misDelta(k, b) {
+    var v = misMetric(k) - b;
+    return v < 0 ? 0 : v;
+  }
+
+  function endOfDayMs() {
+    var d = new Date();
+    d.setHours(23, 59, 59, 0);
+    return d.getTime();
+  }
+
+  function emActive() {
+    var E = S.mis && S.mis.em;
+    return !!(E && E.on && !E.ok && !E.fail);
+  }
+
+  function emExpired() {
+    return emActive() && Date.now() > S.mis.em.due;
+  }
+
+  function updateMission() {
+    if (clockBad) return;
+    var t = today();
+    var M = S.mis;
+    var changed = false;
+
+    // expire an emergency quest even if the day is rolling over
+    if (M && emExpired()) {
+      var pe = scaled(EM_PEN);
+      M.em.fail = 1;
+      lose(pe, true);
+      toast("[EMERGENCY FAILED] -" + pe + " EXP");
+      changed = true;
+    }
+
+    if (!M || M.d !== t) {
+      var lf = 0;
+      var st = M ? M.st : 0;
+      if (M && !M.ok) {
+        if (!isRest(M.d)) {
+          lf = scaled(MIS_PEN);
+          lose(lf, true);
+          st = 0;
+          toast("[MISSION FAILED] -" + lf + " EXP");
+        }
+      }
+      var avoid = M ? M.k : "";
+      var k = misPick(t + "|m|" + S.rebirths, avoid, MIS_KINDS);
+      M = S.mis = { d: t, k: k, n: misAmount(k, false), b: misMetric(k), ok: 0, st: st, lf: lf, seen: "", em: null };
+      if (misHash(t + "|e|" + S.rebirths) % 100 < EM_CHANCE) {
+        var ek = misPick(t + "|ek|" + S.rebirths, "", ["q", "dy", "hb", "xp"]);
+        M.em = { k: ek, n: misAmount(ek, true), b: 0, at: 8 + (misHash(t + "|h|" + S.rebirths) % 12), on: 0, due: 0, ok: 0, fail: 0, dead: 0, shown: 0 };
+      }
+      changed = true;
+    }
+
+    var E = M.em;
+    if (E && !E.on && !E.ok && !E.fail && !E.dead) {
+      var hr = new Date().getHours();
+      if (hr >= E.at) {
+        if (hr <= 20) {
+          E.on = Date.now();
+          E.due = Math.min(E.on + EM_HOURS * 36e5, endOfDayMs());
+          E.b = misMetric(E.k);
+        } else {
+          E.dead = 1;
+        }
+        changed = true;
+      }
+    }
+
+    if (!M.ok && misDelta(M.k, M.b) >= M.n) {
+      M.ok = 1;
+      M.st++;
+      var r = scaled(MIS_REWARD);
+      gain(r);
+      toast("[MISSION CLEAR] +" + r + " EXP · streak " + M.st);
+      if (M.st % 7 === 0) {
+        var bb = scaled(MIS_BONUS7);
+        gain(bb);
+        toast("[MISSION STREAK] " + M.st + " days · +" + bb + " EXP");
+      }
+      changed = true;
+    }
+
+    if (E && E.on && !E.ok && !E.fail && misDelta(E.k, E.b) >= E.n) {
+      E.ok = 1;
+      var er = scaled(EM_REWARD);
+      gain(er);
+      toast("[EMERGENCY CLEAR] +" + er + " EXP");
+      changed = true;
+    }
+
+    if (changed) save();
+    if (M.seen !== M.d || (E && E.on && !E.ok && !E.fail && !E.shown)) setTimeout(missionAnnounce, 80);
+  }
+
+  function missionAnnounce() {
+    var M = S.mis;
+    var dlg = $("dlg");
+    if (!M || clockBad) return;
+    if (dlg.open || document.getElementById("boot") || $("lv").classList.contains("on")) {
+      setTimeout(missionAnnounce, 700);
+      return;
+    }
+    var E = M.em;
+    if (E && E.on && !E.ok && !E.fail && !E.shown) {
+      E.shown = 1;
+      save();
+      var dt = new Date(E.due);
+      var dd = openDialog(
+        '<p class="mono" style="color: #F87171; font-size: 18px; margin: 0 0 8px">[ EMERGENCY QUEST ]</p>' +
+        '<p class="mono" style="margin: 0 0 8px"><b>' + misText(E.k, E.n) + "</b></p>" +
+        '<p class="mono" style="font-size: 13px; color: var(--tx2); margin: 0 0 14px">Time limit: until ' + pad2(dt.getHours()) + ":" + pad2(dt.getMinutes()) +
+        ". Reward +" + scaled(EM_REWARD) + " EXP. Failure: -" + scaled(EM_PEN) + " EXP.</p>" +
+        '<div class="row"><button class="btn" id="msok">Accept</button></div>',
+        false
+      );
+      $("msok").onclick = function () { dd.close(); };
+      return;
+    }
+    if (M.seen !== M.d) {
+      M.seen = M.d;
+      save();
+      var d2 = openDialog(
+        '<p class="mono" style="color: #F87171; font-size: 18px; margin: 0 0 8px">[ DAILY MISSION ]</p>' +
+        (M.lf ? '<p class="mono" style="font-size: 13px; color: #F87171; margin: 0 0 8px">Yesterday\'s mission was not completed: -' + M.lf + " EXP.</p>" : "") +
+        '<p class="mono" style="margin: 0 0 8px"><b>' + misText(M.k, M.n) + "</b></p>" +
+        '<p class="mono" style="font-size: 13px; color: var(--tx2); margin: 0 0 14px">Assigned by the System. Complete it before midnight. Reward +' + scaled(MIS_REWARD) +
+        " EXP. Failure: -" + scaled(MIS_PEN) + " EXP. There is no way to skip it.</p>" +
+        '<div class="row"><button class="btn" id="msok">Accept</button></div>',
+        false
+      );
+      $("msok").onclick = function () { d2.close(); };
+    }
+  }
+
+  function pad2(n) {
+    return (n < 10 ? "0" : "") + n;
+  }
+
+  function missionCardHtml() {
+    var M = S.mis;
+    if (!M || M.d !== today()) return "";
+    var dl = misDelta(M.k, M.b);
+    var pct = Math.min(100, Math.round((Math.min(dl, M.n) / M.n) * 100));
+    var left = Math.max(0, endOfDayMs() - Date.now());
+    var lh = Math.floor(left / 36e5);
+    var lm = Math.floor((left % 36e5) / 6e4);
+    var h =
+      '<div class="card mis-card' + (M.ok ? " ok" : "") + '">' +
+        '<div class="td-h"><span class="lbl">System mission</span>' +
+        (M.st ? '<b class="mono">Streak ' + M.st + "</b>" : "") + "</div>" +
+        (M.lf ? '<div class="mis-lf mono">Yesterday\'s mission failed: -' + M.lf + " EXP</div>" : "") +
+        '<div class="mis-t">' + misText(M.k, M.n) + "</div>" +
+        '<div class="bar"><i style="width: ' + (M.ok ? 100 : pct) + '%"></i></div>' +
+        '<div class="mono mis-s">' +
+          (M.ok
+            ? "CLEARED · +" + scaled(MIS_REWARD) + " EXP"
+            : Math.min(dl, M.n) + " / " + M.n + " · " + lh + "h " + lm + "m left · fail: -" + scaled(MIS_PEN) + " EXP") +
+        "</div>";
+    var E = M.em;
+    if (E && E.on) {
+      var ed = misDelta(E.k, E.b);
+      var dt = new Date(E.due);
+      h += '<div class="mis-em">';
+      if (E.ok) h += '<span class="mono">EMERGENCY CLEARED · +' + scaled(EM_REWARD) + " EXP</span>";
+      else if (E.fail) h += '<span class="mono" style="color: #F87171">EMERGENCY FAILED · -' + scaled(EM_PEN) + " EXP</span>";
+      else {
+        h += '<b class="mono" style="color: #F87171">EMERGENCY</b> ' + misText(E.k, E.n) + ' <span class="mono">' + Math.min(ed, E.n) + " / " + E.n +
+          " · before " + pad2(dt.getHours()) + ":" + pad2(dt.getMinutes()) + " · +" + scaled(EM_REWARD) + " / -" + scaled(EM_PEN) + " EXP</span>";
+      }
+      h += "</div>";
+    }
+    return h + "</div>";
+  }
+
   function render() {
     if (!clockBad) rollDay();
     resetRecurring();
@@ -8185,6 +8432,7 @@
     checkOverdue();
     checkDungeonDeadlines();
     updateWorkoutXp();
+    updateMission();
     evaluateBoss();
     ensureTrial();
     updateTrials();
@@ -9596,7 +9844,7 @@
   function checkDay() {
     tickTimer();
     if (S.day !== today()) render();
-    else if (S.boss.cur && evaluateBoss()) render();
+    else if (emExpired() || (S.boss.cur && evaluateBoss())) render();
   }
 
   setInterval(checkDay, 30000);
