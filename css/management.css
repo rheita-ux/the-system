@@ -883,6 +883,7 @@ dialog.m-dlg::backdrop {
   cursor: default;
 }
 
+/* Normal dungeons */
 .cd-head {
   display: flex;
   align-items: center;
@@ -985,6 +986,7 @@ dialog.m-dlg::backdrop {
   align-self: flex-start;
 }
 
+/* Cleaner sidebar */
 nav a.sys {
   padding: 8px 12px;
   color: var(--mu);
@@ -1007,6 +1009,7 @@ nav a.sep {
   border-top-color: var(--bd);
 }
 
+/* Tabs for grouped pages (Challenges, Hunter) */
 .subtabs {
   display: flex;
   flex-wrap: wrap;
@@ -1044,6 +1047,7 @@ nav a.sep {
   border-color: rgba(250, 204, 21, 0.5);
 }
 
+/* Today card on the dashboard */
 .td-sec {
   padding: 10px 0;
   border-top: 1px solid var(--bd);
@@ -1104,6 +1108,7 @@ nav a.sep {
   cursor: pointer;
 }
 
+/* Softer, quieter cards */
 .card {
   border-color: rgba(30, 48, 74, 0.9);
 }
@@ -1135,10 +1140,12 @@ nav a.sep {
   grid-column: 1 / -1;
 }
 
+/* tab strip must span the whole row on grid pages (Attributes, Arise, ...) */
 .subtabs {
   grid-column: 1 / -1;
 }
 
+/* Food tracker */
 .fd-date {
   display: flex;
   align-items: center;
@@ -1358,3 +1365,10 @@ nav a.sep {
 .shp-n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .shp-p { color: #FACC15; white-space: nowrap; }
 .shp-row .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+.mis-card { border-color: rgba(248, 113, 113, 0.55); box-shadow: 0 0 14px rgba(248, 113, 113, 0.15); }
+.mis-card.ok { border-color: rgba(74, 222, 128, 0.5); box-shadow: none; }
+.mis-t { font-size: 17px; margin: 6px 0 10px; }
+.mis-s { font-size: 12px; color: var(--tx2); margin-top: 6px; }
+.mis-lf { font-size: 12px; color: #F87171; margin-top: 4px; }
+.mis-em { margin-top: 12px; padding-top: 10px; border-top: 1px dashed rgba(248, 113, 113, 0.5); font-size: 14px; }
