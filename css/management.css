@@ -1425,3 +1425,8 @@ nav a.sep {
 .sk-pop-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
 .sk-ck { color: #4ADE80; }
 .sk-pop.top { bottom: auto; top: 10px; }
+.sk-pop { display: flex !important; flex-direction: column !important; flex-wrap: nowrap !important; align-items: stretch; gap: 4px; box-sizing: border-box; }
+.sk-pop > * { width: 100%; min-width: 0; box-sizing: border-box; margin: 0; }
+.sk-pop .sk-pop-h { display: flex; justify-content: space-between; align-items: flex-start; }
+.sk-pop .sk-pop-h b { overflow-wrap: anywhere; }
+.sk-pop .sk-btns { margin-top: 6px; }
