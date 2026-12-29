@@ -1347,6 +1347,7 @@ nav a.sep {
   font-size: 13px;
 }
 
+/* Monthly progress */
 .m-pg { margin: 16px 0 6px; }
 .m-pcard { border: 1px solid var(--bd); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .m-ph { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -1357,6 +1358,7 @@ nav a.sep {
 .m-pgrid .stat b { font-size: 14px; }
 .m-pnote { margin: 0 0 8px; }
 
+/* Shop */
 .shp-bal { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .shp-gold { font-size: 40px; color: #FACC15; }
 .shp-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--bd); }
@@ -1366,9 +1368,34 @@ nav a.sep {
 .shp-p { color: #FACC15; white-space: nowrap; }
 .shp-row .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
 
+/* System mission */
 .mis-card { border-color: rgba(248, 113, 113, 0.55); box-shadow: 0 0 14px rgba(248, 113, 113, 0.15); }
 .mis-card.ok { border-color: rgba(74, 222, 128, 0.5); box-shadow: none; }
 .mis-t { font-size: 17px; margin: 6px 0 10px; }
 .mis-s { font-size: 12px; color: var(--tx2); margin-top: 6px; }
 .mis-lf { font-size: 12px; color: #F87171; margin-top: 4px; }
 .mis-em { margin-top: 12px; padding-top: 10px; border-top: 1px dashed rgba(248, 113, 113, 0.5); font-size: 14px; }
+
+/* Skill tree */
+.sk-ul { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 1px solid var(--bd); }
+.sk-ul.sk-root { border-left: 0; padding-left: 0; }
+.sk-li { position: relative; margin: 8px 0; }
+.sk-ul:not(.sk-root) > .sk-li::before { content: ""; position: absolute; left: -16px; top: 20px; width: 12px; border-top: 1px solid var(--bd); }
+.sk-n { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px solid var(--bd); border-radius: 10px; padding: 8px 10px; }
+.sk-n.done { border-color: rgba(74, 222, 128, 0.55); }
+.sk-n.open { border-color: rgba(56, 189, 248, 0.7); }
+.sk-n.lock { opacity: 0.6; }
+.sk-main { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
+.sk-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sk-edit { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.sk-form { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--bd); }
+.sk-pars { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.sk-3 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sk-3 input[type=date] { grid-column: span 2; }
+.sk-pr { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; }
+.sk-pr input { width: 74px; }
+.sk-rdy { color: #4ADE80; }
+.sk-late { color: #F87171; }
+.sk-fold { background: none; border: 0; color: inherit; font: inherit; font-size: 16px; font-weight: 700; padding: 0; cursor: pointer; text-align: left; }
+.btn.sm.on { color: #FACC15; border-color: #FACC15; }
