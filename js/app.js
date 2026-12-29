@@ -75,12 +75,12 @@
   var DAILY_XP = 10;
   var DAILY_PENALTY = 25;
   var QUEST_CAP = 300;
-  var DUNGEON_CAP = 200;
+  var DUNGEON_CAP = 300;
   var CD_MIN_FLOORS = 3;
   var WORKOUT_XP = 40;
   var WORKOUT_MIN_SETS = 9;
   var WORKOUT_BACK = 7;
-  var CD_COUNT_DAY = 2;
+  var CD_COUNT_DAY = 3;
   var HABIT_LIMIT = 20;
   var DAILY_MAX = 6;
   var MAX_PENALTY_DAYS = 7;
@@ -205,10 +205,10 @@
     { id: "q100", name: "Quest Master", pct: 8, need: 100, desc: "Complete 100 quests", val: function () { return S.doneQ; } },
     { id: "dg1", name: "Gate Breaker", pct: 5, need: 1, desc: "Clear a rank-up dungeon", val: function () { return S.doneD; } },
     { id: "dg3", name: "Dungeon Crawler", pct: 10, need: 3, desc: "Clear 3 rank-up dungeons", val: function () { return S.doneD; } },
-    { id: "cd10", name: "Delver", pct: 5, need: 10, desc: "Clear 10 dungeons (rank-up or your own)", val: function () { return S.doneD + S.doneCd; } },
-    { id: "cd25", name: "Labyrinth Walker", pct: 8, need: 25, desc: "Clear 25 dungeons", val: function () { return S.doneD + S.doneCd; } },
-    { id: "cd50", name: "Dungeon Lord", pct: 12, need: 50, desc: "Clear 50 dungeons", val: function () { return S.doneD + S.doneCd; } },
-    { id: "cd100", name: "Dungeon Sovereign", pct: 15, need: 100, desc: "Clear 100 dungeons", val: function () { return S.doneD + S.doneCd; } },
+    { id: "cd10", name: "Delver", pct: 5, need: 10, desc: "Clear 10 dungeons or master 10 skills", val: function () { return S.doneD + S.doneCd; } },
+    { id: "cd25", name: "Labyrinth Walker", pct: 8, need: 25, desc: "Clear 25 dungeons or master 25 skills", val: function () { return S.doneD + S.doneCd; } },
+    { id: "cd50", name: "Dungeon Lord", pct: 12, need: 50, desc: "Clear 50 dungeons or master 50 skills", val: function () { return S.doneD + S.doneCd; } },
+    { id: "cd100", name: "Dungeon Sovereign", pct: 15, need: 100, desc: "Clear 100 dungeons or master 100 skills", val: function () { return S.doneD + S.doneCd; } },
     { id: "boss1", name: "Boss Slayer", pct: 5, need: 1, desc: "Defeat a boss", val: function () { return S.boss.hist.length; } },
     { id: "boss5", name: "Monarch Hunter", pct: 10, need: 5, desc: "Defeat 5 bosses", val: function () { return S.boss.hist.length; } },
     { id: "train10", name: "Iron Will", pct: 8, need: 600, unit: "min", desc: "Train for 10 hours (timer or logged time)", val: function () { return Math.floor((S.train.total || 0) / 60); } },
@@ -266,6 +266,10 @@
   var moneyFilter = "all";
   var moneyWallet = "all";
   var GOLD_RATE = 0.1;
+  var SK_TREES = 10;
+  var SK_NODES = 60;
+  var skAdd = 0;
+  var skEdit = "";
   var MIS_REWARD = 50;
   var MIS_PEN = 100;
   var MIS_BONUS7 = 150;
@@ -1425,6 +1429,293 @@
     F.log[date].push({ id: F.nextL++, fid: food.id, n: food.n, cal: food.cal, p: food.p, c: food.c, q: qty });
   }
 
+  // ---- Skill tree (real-life skills, built by the player) ----
+  var skClosed = {};
+  function skCount() {
+    var d = 0, n = 0;
+    S.trees.forEach(function (t) { t.nodes.forEach(function (x) { n++; if (x.d) d++; }); });
+    return n ? d + " / " + n + " mastered" : "";
+  }
+  function skTree(id) { return S.trees.filter(function (t) { return t.id === +id; })[0]; }
+  function skNode(t, id) { return t.nodes.filter(function (n) { return n.id === +id; })[0]; }
+  function skOpen(t, n) { return n.p.every(function (pid) { var q = skNode(t, pid); return q && q.d; }); }
+  function skDepth(t, n) {
+    var m = -1;
+    n.p.forEach(function (pid) { var q = skNode(t, pid); if (q) m = Math.max(m, skDepth(t, q)); });
+    return m + 1;
+  }
+  function skReward(t, n) { return scaled(60 + 20 * Math.min(10, skDepth(t, n))); }
+  function skBonus(t) { return Math.min(scaled(400), scaled(20 * t.nodes.length)); }
+  function skProg(n) {
+    return n.t ? " · " + n.c + " / " + n.t + (n.u ? " " + n.u : "") : "";
+  }
+  function skDueText(n) {
+    if (!n.due || n.d) return "";
+    var days = Math.round((new Date(n.due + "T00:00:00") - new Date(today() + "T00:00:00")) / 864e5);
+    if (days < 0) return '<span class="sk-late">Overdue by ' + -days + " day" + (days === -1 ? "" : "s") + "</span>";
+    return "Target date: " + (days === 0 ? "today" : "in " + days + " day" + (days === 1 ? "" : "s"));
+  }
+  function skFocus(max) {
+    var open = [];
+    S.trees.forEach(function (t) {
+      t.nodes.forEach(function (n) { if (!n.d && skOpen(t, n)) open.push({ t: t, n: n }); });
+    });
+    var pinned = open.filter(function (x) { return x.n.f; });
+    var rest = open.filter(function (x) { return !x.n.f; });
+    return pinned.concat(rest).slice(0, max);
+  }
+
+  function skNodeHtml(t, n) {
+    var open = skOpen(t, n);
+    var st = n.d ? "done" : open ? "open" : "lock";
+    var ref = t.id + ":" + n.id;
+    var h = '<li class="sk-li"><div class="sk-n ' + st + '">';
+    if (skEdit === ref) {
+      h += '<div class="sk-edit"><input id="skEN" type="text" maxlength="40" value="' + esc(n.n) + '">' +
+        '<input id="skEG" type="text" maxlength="80" value="' + esc(n.g) + '" placeholder="What counts as mastered">' +
+        '<div class="sk-3"><input id="skET" type="number" min="0" max="100000" step="1" inputmode="numeric" value="' + (n.t || "") + '" placeholder="Target">' +
+        '<input id="skEU" type="text" maxlength="12" value="' + esc(n.u) + '" placeholder="Unit (reps, s)">' +
+        '<input id="skED" type="date" value="' + esc(n.due) + '"></div>' +
+        '<div class="row"><button class="btn sm" data-sksave="' + ref + '">Save</button><button class="btn sm" data-skcancel="1">Cancel</button></div></div>';
+    } else {
+      h += '<div class="sk-main"><b>' + (n.d ? "✔ " : st === "lock" ? "🔒 " : "") + esc(n.n) + "</b>" +
+        (n.g ? '<div class="m-muted">' + esc(n.g) + "</div>" : "");
+      if (n.t && !n.d && open) {
+        h += '<div class="sk-pr"><input type="number" class="sk-c" min="0" max="100000" step="1" inputmode="numeric" data-skc="' + ref + '" value="' + n.c + '"> / ' +
+          n.t + (n.u ? " " + esc(n.u) : "") + (n.c >= n.t ? ' <b class="sk-rdy">Ready to master</b>' : "") + "</div>";
+      } else if (n.t) {
+        h += '<div class="m-muted mono">' + (n.d ? n.t : n.c) + " / " + n.t + (n.u ? " " + esc(n.u) : "") + "</div>";
+      }
+      var dt = skDueText(n);
+      if (dt) h += '<div class="m-muted">' + dt + "</div>";
+      if (st === "lock") {
+        var need = n.p.map(function (pid) { return skNode(t, pid); }).filter(function (q) { return q && !q.d; }).map(function (q) { return esc(q.n); });
+        h += '<div class="m-muted">Needs: ' + need.join(", ") + "</div>";
+      } else if (n.p.length > 1) {
+        h += '<div class="m-muted">Required: ' + n.p.map(function (pid) { return esc(skNode(t, pid).n); }).join(", ") + "</div>";
+      }
+      h += "</div>" + '<div class="sk-btns">';
+      if (!n.d && open) {
+        h += '<button class="btn sm' + (n.f ? " on" : "") + '" data-skpin="' + ref + '" aria-label="Focus" title="Show on the dashboard">' + (n.f ? "★" : "☆") + "</button>";
+        h += '<button class="btn sm" data-skm="' + ref + '">Master +' + skReward(t, n) + "</button>";
+      }
+      if (n.d) h += '<button class="btn sm" data-sku="' + ref + '">Undo</button>';
+      h += '<button class="btn sm" data-skedit="' + ref + '">Edit</button>' +
+        '<button class="m-x" data-skdel="' + ref + '" aria-label="Remove">✕</button></div>';
+    }
+    h += "</div>";
+    var kids = t.nodes.filter(function (k) { return k.p.length && k.p[0] === n.id; });
+    if (kids.length) h += '<ul class="sk-ul">' + kids.map(function (k) { return skNodeHtml(t, k); }).join("") + "</ul>";
+    return h + "</li>";
+  }
+
+  function skillsHtml() {
+    var html =
+      '<div class="card fd-form">' +
+        '<div class="lbl">New skill tree</div>' +
+        '<input id="skTN" type="text" maxlength="40" placeholder="e.g. Planche, Pull-ups, Guitar">' +
+        '<button class="btn" id="skTAdd">Create tree</button>' +
+      "</div>";
+    if (!S.trees.length) {
+      return html + '<div class="card m-empty">No skill trees yet. Create one, then add skills with what each one requires. A skill stays locked until the skills before it are mastered.</div>';
+    }
+    S.trees.forEach(function (t) {
+      var done = t.nodes.filter(function (n) { return n.d; }).length;
+      var closed = !!skClosed[t.id];
+      html += '<div class="card"><div class="td-h"><button class="sk-fold" data-skfold="' + t.id + '">' + (closed ? "▸ " : "▾ ") + esc(t.n) + '</button><span class="mono m-muted">' + done + " / " + t.nodes.length + " mastered</span></div>";
+      if (t.nodes.length) html += '<div class="bar"><i style="width: ' + Math.round((done / t.nodes.length) * 100) + '%"></i></div>';
+      if (!closed) {
+        var roots = t.nodes.filter(function (n) { return !n.p.length; });
+        if (roots.length) html += '<ul class="sk-ul sk-root">' + roots.map(function (n) { return skNodeHtml(t, n); }).join("") + "</ul>";
+        else html += '<p class="m-muted">Empty. Add the first skill.</p>';
+        if (t.nodes.length >= 3) html += '<p class="m-muted">Master every skill for a tree bonus of +' + skBonus(t) + " EXP.</p>";
+        if (skAdd === t.id) {
+          html += '<div class="sk-form"><div class="lbl">Add a skill</div>' +
+            '<input id="skN" type="text" maxlength="40" placeholder="Skill, e.g. Diamond push-up">' +
+            '<input id="skG" type="text" maxlength="80" placeholder="What counts as mastered, e.g. clean reps, full range">' +
+            '<div class="sk-3"><input id="skT" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="Target (optional)">' +
+            '<input id="skU" type="text" maxlength="12" placeholder="Unit (reps, s)">' +
+            '<input id="skD" type="date" min="' + today() + '"></div>';
+          if (t.nodes.length) {
+            html += '<div class="lbl" style="margin-top: 8px">Unlocks after (pick none to start a new root)</div><div class="sk-pars">';
+            t.nodes.forEach(function (n) { html += '<label class="chip"><input type="checkbox" class="skpar" value="' + n.id + '"> ' + esc(n.n) + "</label>"; });
+            html += "</div>";
+          }
+          html += '<label class="chip" style="margin-top: 8px"><input type="checkbox" id="skAlr"> I already have this skill (no reward)</label>' +
+            '<div class="row"><button class="btn" data-skgo="' + t.id + '">Add skill</button><button class="btn" data-skcancel="1">Close</button></div></div>';
+        } else if (t.nodes.length < SK_NODES) {
+          html += '<div class="row" style="margin-top: 10px"><button class="btn sm" data-skopen="' + t.id + '">+ Add skill</button>' +
+            '<button class="btn sm" data-skdelt="' + t.id + '">Delete tree</button></div>';
+        }
+      }
+      html += "</div>";
+    });
+    return html;
+  }
+
+  function skAddTree() {
+    var n = $("skTN").value.trim();
+    if (!n) return toast("[ERROR] Name the tree.");
+    if (S.trees.length >= SK_TREES) return toast("[ERROR] You can have up to " + SK_TREES + " trees.");
+    var t = { id: S.nextTree++, n: n.slice(0, 40), nx: 1, b: 0, nodes: [] };
+    S.trees.push(t);
+    skAdd = t.id;
+    save();
+    render();
+  }
+
+  function skAddNode(tid) {
+    var t = skTree(tid);
+    if (!t) return;
+    var n = $("skN").value.trim();
+    if (!n) return toast("[ERROR] Name the skill.");
+    if (t.nodes.length >= SK_NODES) return toast("[ERROR] This tree is full.");
+    var ps = [];
+    document.querySelectorAll(".skpar").forEach(function (c) { if (c.checked) ps.push(+c.value); });
+    var already = $("skAlr").checked;
+    var node = {
+      id: t.nx, n: n.slice(0, 40), g: $("skG").value.trim().slice(0, 80), p: ps, d: 0, r: 0,
+      t: Math.max(0, Math.min(100000, Math.floor(parseFloat($("skT").value)) || 0)), c: 0, u: $("skU").value.trim().slice(0, 12),
+      due: $("skD").value || "", f: 0, o: "", cn: 0
+    };
+    if (already) {
+      var blocked = ps.some(function (pid) { var q = skNode(t, pid); return q && !q.d; });
+      if (blocked) return toast("[ERROR] Master the skills before it first, or untick 'already have'.");
+      node.d = Date.now();
+      node.c = node.t;
+      S.skpaid[(t.n + "|" + node.n).toLowerCase()] = 1;
+    }
+    t.nx++;
+    t.nodes.push(node);
+    save();
+    sfx("accept");
+    render();
+  }
+
+  function skMaster(ref) {
+    if (clockBlocked()) return;
+    var a = ref.split(":");
+    var t = skTree(a[0]);
+    var n = t && skNode(t, a[1]);
+    if (!n || n.d || !skOpen(t, n)) return;
+    n.d = Date.now();
+    n.f = 0;
+    n.o = today();
+    if (n.t) n.c = Math.max(n.c, n.t);
+    var key = (t.n + "|" + n.n).toLowerCase();
+    var r = 0;
+    var cap = capState();
+    if (!S.skpaid[key]) {
+      var want = skReward(t, n);
+      r = Math.min(want, Math.max(0, dungeonCap() - cap.dg));
+      if (r > 0) {
+        S.skpaid[key] = 1;
+        n.r = r;
+        cap.dg += r;
+        gain(r);
+        if (cap.dc < CD_COUNT_DAY) {
+          n.cn = 1;
+          S.doneCd++;
+          cap.dc++;
+        }
+      }
+      if (r < want) toast("[LIMIT] Daily skill EXP cap reached (" + dungeonCap() + ").");
+    }
+    var bonus = 0;
+    var tk = "T|" + t.n.toLowerCase();
+    if (r > 0 && t.nodes.length >= 3 && !S.skpaid[tk] && t.nodes.every(function (x) { return x.d; }) &&
+        t.nodes.filter(function (x) { return x.r > 0; }).length >= 3) {
+      bonus = skBonus(t);
+      S.skpaid[tk] = 1;
+      t.b = bonus;
+      gain(bonus);
+    }
+    save();
+    sfx(bonus ? "clear" : "accept");
+    toast("[SKILL MASTERED] " + n.n + (r ? " · +" + r + " EXP" : ""));
+    if (bonus) toast("[TREE COMPLETE] " + t.n + " · +" + bonus + " EXP");
+    render();
+  }
+
+  function skUnmaster(ref) {
+    var a = ref.split(":");
+    var t = skTree(a[0]);
+    var n = t && skNode(t, a[1]);
+    if (!n || !n.d) return;
+    if (t.nodes.some(function (k) { return k.d && k.p.indexOf(n.id) >= 0; })) return toast("[ERROR] Undo the skills that depend on this one first.");
+    var back = 0;
+    if (t.b) {
+      back += t.b;
+      delete S.skpaid["T|" + t.n.toLowerCase()];
+      t.b = 0;
+    }
+    if (n.r) {
+      back += n.r;
+      delete S.skpaid[(t.n + "|" + n.n).toLowerCase()];
+      if (S.cap && n.o === S.cap.d) S.cap.dg = Math.max(0, S.cap.dg - n.r);
+      if (n.cn) {
+        S.doneCd = Math.max(0, S.doneCd - 1);
+        if (S.cap && n.o === S.cap.d) S.cap.dc = Math.max(0, S.cap.dc - 1);
+      }
+      n.r = 0;
+      n.cn = 0;
+    }
+    if (back) lose(back);
+    n.d = 0;
+    n.o = "";
+    save();
+    toast("[SYSTEM] Skill restored" + (back ? " · -" + back + " EXP" : ""));
+    render();
+  }
+
+  function skSaveEdit(ref) {
+    var a = ref.split(":");
+    var t = skTree(a[0]);
+    var n = t && skNode(t, a[1]);
+    if (!n) return;
+    var nm = $("skEN").value.trim();
+    if (!nm) return toast("[ERROR] Name the skill.");
+    if (nm.slice(0, 40) !== n.n && n.r) {
+      var ok = S.skpaid[(t.n + "|" + n.n).toLowerCase()];
+      delete S.skpaid[(t.n + "|" + n.n).toLowerCase()];
+      if (ok) S.skpaid[(t.n + "|" + nm.slice(0, 40)).toLowerCase()] = 1;
+    }
+    n.n = nm.slice(0, 40);
+    n.g = $("skEG").value.trim().slice(0, 80);
+    n.t = Math.max(0, Math.min(100000, Math.floor(parseFloat($("skET").value)) || 0));
+    n.u = $("skEU").value.trim().slice(0, 12);
+    n.due = $("skED").value || "";
+    skEdit = "";
+    save();
+    render();
+  }
+
+  function skSetCur(ref, val) {
+    var a = ref.split(":");
+    var t = skTree(a[0]);
+    var n = t && skNode(t, a[1]);
+    if (!n) return;
+    n.c = Math.max(0, Math.min(100000, Math.floor(parseFloat(val)) || 0));
+    save();
+    render();
+  }
+
+  function skDelNode(ref) {
+    var a = ref.split(":");
+    var t = skTree(a[0]);
+    var n = t && skNode(t, a[1]);
+    if (!n || !confirm("Remove " + n.n + "? Skills after it move up to its parents.")) return;
+    t.nodes = t.nodes.filter(function (x) { return x !== n; });
+    t.nodes.forEach(function (k) {
+      var i = k.p.indexOf(n.id);
+      if (i < 0) return;
+      k.p.splice(i, 1);
+      n.p.forEach(function (pid) { if (k.p.indexOf(pid) < 0) k.p.push(pid); });
+    });
+    save();
+    render();
+  }
+
   function shopHtml() {
     var g = S.gold || 0;
     var html =
@@ -1560,6 +1851,7 @@
       ["money", "Money", "Wallets, budget and spending", ""],
       ["habits", "Habits", "Calendar, morning, afternoon and evening", total ? habitsToday() + " / " + total + " today" : ""],
       ["food", "Food", "Log meals, BMI and daily calorie, protein and carb targets", S.food.target ? foodTotals(today()).cal + " / " + S.food.target.cal + " kcal today" : ""],
+      ["skills", "Skill tree", "Build your own real-life skill paths and master them step by step", skCount()],
       ["shop", "Shop", "Spend your gold on rewards you set yourself", S.gold + " gold"]
     ];
     return (
@@ -3124,6 +3416,65 @@
     s.shopLog = slOut.slice(-100);
     s.nextShopL = Math.max(slMax + 1, Math.floor(+s.nextShopL) || 1);
 
+    if (!Array.isArray(s.trees)) s.trees = [];
+    var oldCd = s.cdg;
+    s.cdg = [];
+    if (oldCd.length) {
+      var tmax = 0;
+      s.trees.forEach(function (t) { if (t && +t.id > tmax) tmax = +t.id; });
+      if (!s.skpaid || typeof s.skpaid !== "object") s.skpaid = {};
+      oldCd.forEach(function (c) {
+        if (s.trees.length >= 10) return;
+        var nm = c.t.slice(0, 40);
+        var nodes = c.floors.slice(0, 60).map(function (f, i) {
+          if (f.done) s.skpaid[(nm + "|" + f.t.slice(0, 40)).toLowerCase()] = 1;
+          return { id: i + 1, n: f.t.slice(0, 40), g: f.t.length > 40 ? f.t.slice(0, 80) : "", p: i ? [i] : [], d: f.done ? 1 : 0, r: 0 };
+        });
+        tmax++;
+        s.trees.push({ id: tmax, n: nm, nx: nodes.length + 1, nodes: nodes });
+      });
+    }
+    var trOut = [];
+    var trMax = 0;
+    (Array.isArray(s.trees) ? s.trees : []).slice(0, 10).forEach(function (t) {
+      if (!t || typeof t !== "object") return;
+      var tid = Math.floor(+t.id);
+      var tn = typeof t.n === "string" ? t.n.trim().slice(0, 40) : "";
+      if (!(tid >= 1) || !tn) return;
+      var nodes = [];
+      var seen = {};
+      var nmx = 0;
+      (Array.isArray(t.nodes) ? t.nodes : []).slice(0, 60).forEach(function (n) {
+        if (!n || typeof n !== "object") return;
+        var nid = Math.floor(+n.id);
+        var nn = typeof n.n === "string" ? n.n.trim().slice(0, 40) : "";
+        if (!(nid >= 1) || !nn || seen[nid]) return;
+        var ps = [];
+        (Array.isArray(n.p) ? n.p : []).forEach(function (x) {
+          x = Math.floor(+x);
+          if (seen[x] && ps.indexOf(x) < 0) ps.push(x);
+        });
+        nodes.push({
+          id: nid, n: nn, g: typeof n.g === "string" ? n.g.trim().slice(0, 80) : "", p: ps, d: +n.d || 0, r: Math.max(0, Math.floor(+n.r) || 0),
+          t: Math.max(0, Math.min(100000, Math.floor(+n.t) || 0)), c: Math.max(0, Math.min(100000, Math.floor(+n.c) || 0)),
+          u: typeof n.u === "string" ? n.u.trim().slice(0, 12) : "",
+          due: typeof n.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(n.due) ? n.due : "",
+          f: n.f ? 1 : 0, o: typeof n.o === "string" ? n.o.slice(0, 10) : "", cn: n.cn ? 1 : 0
+        });
+        seen[nid] = 1;
+        if (nid > nmx) nmx = nid;
+      });
+      trOut.push({ id: tid, n: tn, nx: Math.max(nmx + 1, Math.floor(+t.nx) || 1), b: Math.max(0, Math.floor(+t.b) || 0), nodes: nodes });
+      if (tid > trMax) trMax = tid;
+    });
+    s.trees = trOut;
+    s.nextTree = Math.max(trMax + 1, Math.floor(+s.nextTree) || 1);
+    var skp = {};
+    if (s.skpaid && typeof s.skpaid === "object" && !Array.isArray(s.skpaid)) {
+      Object.keys(s.skpaid).slice(0, 500).forEach(function (k) { if (s.skpaid[k]) skp[k.slice(0, 90)] = 1; });
+    }
+    s.skpaid = skp;
+
     var ms = s.mis && typeof s.mis === "object" && !Array.isArray(s.mis) ? s.mis : null;
     if (ms && /^\d{4}-\d{2}-\d{2}$/.test(ms.d) && ["q", "dy", "hb", "wk", "xp", "food"].indexOf(ms.k) >= 0) {
       var em0 = ms.em && typeof ms.em === "object" && ["q", "dy", "hb", "xp"].indexOf(ms.em.k) >= 0 ? ms.em : null;
@@ -3349,7 +3700,7 @@
     var t = TRIALS[letter];
     var steps = [{ t: "Complete " + t.q + " quests", done: false, k: "q", n: t.q }];
     if (t.wk) steps.push({ t: "Finish " + t.wk + " workout days", done: false, k: "wk", n: t.wk });
-    if (t.cd) steps.push({ t: "Clear " + t.cd + " of your own dungeons (3+ floors)", done: false, k: "cd", n: t.cd });
+    if (t.cd) steps.push({ t: "Master " + t.cd + " skills in your skill tree", done: false, k: "cd", n: t.cd });
     if (t.boss) steps.push({ t: "Defeat " + t.boss + " boss" + (t.boss > 1 ? "es" : ""), done: false, k: "boss", n: t.boss });
     steps.push({ t: "Reach a " + t.streak + "-day streak", done: false, k: "streak", n: t.streak });
     if (t.perfect) steps.push({ t: "Clear every daily on " + t.perfect + " different days", done: false, k: "perfect", n: t.perfect });
@@ -3766,15 +4117,14 @@
         "</div>";
     }
 
-    var cd = S.cdg.filter(function (c) {
-      return cdFloorsDone(c) < c.floors.length;
-    })[0];
-    if (cd) {
-      var n = cdFloorsDone(cd);
-      rows +=
-        '<div class="td-sec"><div class="td-h"><span>Dungeon · ' + esc(cd.t) + '</span><b class="mono">' + n + " / " + cd.floors.length + "</b></div>" +
-        '<div class="td-line">Floor ' + (n + 1) + ": " + esc(cd.floors[n].t) + '<small class="mono" style="color: var(--mu)">' + esc(cdDueText(cd)) + "</small></div>" +
-        '<button class="btn sm" data-cdclear="' + cd.id + ":" + n + '">Clear floor</button></div>';
+    var sks = skFocus(2);
+    if (sks.length) {
+      rows += '<div class="td-sec"><div class="td-h"><span>Skill tree</span></div>';
+      sks.forEach(function (x) {
+        rows += '<div class="td-line"><span><b>' + esc(x.n.n) + '</b> <small class="mono" style="color: var(--mu)">' + esc(x.t.n) + skProg(x.n) + '</small></span>' +
+          '<button class="btn sm" data-skm="' + x.t.id + ":" + x.n.id + '">Master</button></div>';
+      });
+      rows += "</div>";
     } else if (activeTrial()) {
       var tr = activeTrial();
       var dn = tr.steps.filter(function (x) {
@@ -5264,228 +5614,6 @@
     return " (" + v + "/" + s.n + ")";
   }
 
-  function cdFloorsDone(c) {
-    return c.floors.filter(function (f) {
-      return f.done;
-    }).length;
-  }
-
-  function cdBonus(c) {
-    return c.floors.length >= CD_MIN_FLOORS ? c.floors.length * scaled(CD_FLOOR_XP) : 0;
-  }
-
-  function cdCard(c) {
-    var total = c.floors.length;
-    var n = cdFloorsDone(c);
-    var cleared = n === total;
-    var pct = Math.round((n / total) * 100);
-
-    var rows = c.floors
-      .map(function (f, i) {
-        var state = f.done ? "cleared" : i === n ? "current" : "locked";
-        var act = "";
-        if (state === "current") act = '<button class="btn sm" data-cdclear="' + c.id + ":" + i + '">Clear floor · +' + (scaled(CD_FLOOR_XP) + (i === total - 1 && !c.bonus ? cdBonus(c) : 0)) + " EXP</button>";
-        else if (state === "locked") act = '<span class="cd-lock mono">Locked</span>';
-        else if (i === n - 1) act = '<button class="btn sm" data-cdundo="' + c.id + ":" + i + '">Undo</button>';
-        return (
-          '<div class="cd-floor ' + state + '">' +
-            '<span class="cd-n mono">' + (i + 1) + "F</span>" +
-            '<span class="cd-t">' + esc(f.t) + "</span>" +
-            act +
-          "</div>"
-        );
-      })
-      .join("");
-
-    return (
-      '<div class="card cd' + (cleared ? " cleared" : "") + '">' +
-        '<div class="cd-head">' +
-          '<div class="cd-title">' + esc(c.t) +
-            "<small>" + (cleared ? "Dungeon cleared" : "Floor " + (n + 1) + " of " + total) + " · " + n + " / " + total + " cleared" + cdDueText(c) + "</small>" +
-          "</div>" +
-          (cleared ? "" : '<span class="pill mono">+' + (total * scaled(CD_FLOOR_XP) + (c.bonus ? 0 : cdBonus(c))) + " EXP</span>") +
-          '<button class="m-x" data-cdedit="' + c.id + '" aria-label="Edit ' + esc(c.t) + '">✎</button>' +
-          '<button class="m-x" data-cddel="' + c.id + '" aria-label="Delete ' + esc(c.t) + '">✕</button>' +
-        "</div>" +
-        '<div class="bar"><i style="width: ' + pct + '%"></i></div>' +
-        '<div class="cd-floors">' + rows + "</div>" +
-      "</div>"
-    );
-  }
-
-  function cdFormHtml() {
-    var f = cdForm;
-    var rows = f.floors
-      .map(function (fl, i) {
-        return (
-          '<div class="cd-frow">' +
-            '<span class="cd-n mono">' + (i + 1) + "F</span>" +
-            '<input class="cd-fin" type="text" maxlength="80" data-cdf="' + i + '" placeholder="Requirement, e.g. 20 pushups" value="' + esc(fl.t) + '">' +
-            '<button class="m-x" data-cdfdel="' + i + '" aria-label="Remove floor ' + (i + 1) + '"' + (f.floors.length > 1 ? "" : " disabled") + ">✕</button>" +
-          "</div>"
-        );
-      })
-      .join("");
-
-    return (
-      '<div class="card cd-form">' +
-        '<label><span class="lbl">' + (f.id ? "Edit dungeon" : "New dungeon") + "</span>" +
-        '<input id="cdName" type="text" maxlength="60" placeholder="Dungeon name, e.g. Planche Dungeon" value="' + esc(f.t) + '"></label>' +
-        '<label><span class="lbl">Deadline (optional) · missing it costs EXP</span>' +
-        '<input id="cdDue" type="date" min="' + today() + '" value="' + esc(f.due || "") + '"></label>' +
-        '<span class="lbl">Floors · requirement to clear each one</span>' +
-        rows +
-        (f.floors.length < CD_FLOORS ? '<button class="btn sm cd-addf" data-cdfadd="1">+ Add floor</button>' : "") +
-        '<div class="row">' +
-          '<button class="btn" data-cdsave="1">Save</button>' +
-          '<button class="btn" data-cdcancel="1">Cancel</button>' +
-        "</div>" +
-      "</div>"
-    );
-  }
-
-  function checkDungeonDeadlines() {
-    var t = today();
-    var changed = false;
-    S.cdg.forEach(function (c) {
-      if (!c.due || c.due >= t || c.pen || cdFloorsDone(c) === c.floors.length) return;
-      var left = c.floors.length - cdFloorsDone(c);
-      var pen = Math.min(scaled(100), Math.max(5, Math.round((left * scaled(CD_FLOOR_XP)) / 2)));
-      lose(pen, true);
-      c.pen = pen;
-      toast("[PENALTY] Dungeon overdue: " + c.t + " · -" + pen + " EXP");
-      changed = true;
-    });
-    if (changed) save();
-  }
-
-  function cdDueText(c) {
-    if (!c.due || cdFloorsDone(c) === c.floors.length) return "";
-    var days = Math.round((Date.parse(c.due) - Date.parse(today())) / 864e5);
-    return days < 0 ? " · Overdue" : days === 0 ? " · Due today" : " · " + days + " day" + (days === 1 ? "" : "s") + " left";
-  }
-
-  function cdSync() {
-    if (!cdForm) return;
-    var nm = $("cdName");
-    if (nm) cdForm.t = nm.value;
-    var du = $("cdDue");
-    if (du) cdForm.due = du.value;
-    document.querySelectorAll("[data-cdf]").forEach(function (el) {
-      var i = +el.dataset.cdf;
-      if (cdForm.floors[i]) cdForm.floors[i].t = el.value;
-    });
-  }
-
-  function cdSave() {
-    cdSync();
-    var name = cdForm.t.trim();
-    var floors = cdForm.floors
-      .map(function (f) {
-        return { t: f.t.trim(), done: f.done, xp: f.xp, on: f.on };
-      })
-      .filter(function (f) {
-        return f.t;
-      });
-
-    if (!name) {
-      toast("[ERROR] Give the dungeon a name.");
-      return;
-    }
-    if (!floors.length) {
-      toast("[ERROR] Add at least one floor with a requirement.");
-      return;
-    }
-
-    var c = cdForm.id ? findCd(cdForm.id) : null;
-    var due = /^\d{4}-\d{2}-\d{2}$/.test(cdForm.due || "") ? cdForm.due : "";
-    if (c) {
-      c.t = name;
-      c.floors = floors;
-      c.due = due;
-      if (c.pen && (!due || due >= today())) {
-        restore(c.pen);
-        toast("[SYSTEM] Deadline moved · penalty refunded · +" + c.pen + " EXP");
-        c.pen = 0;
-      }
-    } else {
-      if (S.cdg.length >= CD_MAX) {
-        toast("[ERROR] Dungeon limit reached (" + CD_MAX + ").");
-        return;
-      }
-      S.cdg.push({ id: S.nextCd++, t: name, floors: floors, at: today(), due: due, pen: 0 });
-    }
-    // keep floor order rule after edits
-    var seen = false;
-    (c || S.cdg[S.cdg.length - 1]).floors.forEach(function (f) {
-      if (seen) f.done = false;
-      if (!f.done) seen = true;
-    });
-
-    cdForm = null;
-    toast("[SYSTEM] Dungeon saved.");
-    sfx("accept");
-    save();
-    render();
-  }
-
-  function findCd(id) {
-    return S.cdg.filter(function (c) {
-      return c.id === id;
-    })[0];
-  }
-
-  function dgChooserHtml() {
-    var trial = activeTrial();
-    var open = S.cdg.filter(function (c) {
-      return cdFloorsDone(c) < c.floors.length;
-    }).length;
-    var blocks = [
-      ["rank", "Rank Dungeon", "Rank-up trials that raise your Hunter rank", trial ? "Trial open · Rank " + S.rank + " → " + trial.trial : "Rank " + S.rank],
-      ["normal", "Normal Dungeon", "Build your own dungeon with floors you clear one by one", S.cdg.length || S.doneCd ? open + " open · " + S.doneCd + " cleared" : "None yet"]
-    ];
-    return (
-      '<div class="mg-grid">' +
-        blocks.map(function (b) {
-          return (
-            '<button class="mg-block" data-dgmode="' + b[0] + '">' +
-              '<span class="mg-t">' + b[1] + "</span>" +
-              '<span class="mg-d">' + b[2] + "</span>" +
-              '<span class="mg-b mono">' + b[3] + "</span>" +
-            "</button>"
-          );
-        }).join("") +
-      "</div>"
-    );
-  }
-
-  function dgNormalHtml() {
-    var open = S.cdg.filter(function (c) {
-      return cdFloorsDone(c) < c.floors.length;
-    });
-    var done = S.cdg.filter(function (c) {
-      return cdFloorsDone(c) === c.floors.length;
-    });
-    function cards(list) {
-      return list.map(cdCard).join("");
-    }
-
-    return (
-      '<div class="m-head">' +
-        '<button class="btn sm" data-dgback="1">‹ Dungeons</button>' +
-        "<h2>Normal Dungeons</h2>" +
-        '<button class="btn sm hb-plus" data-cdnew="1" aria-label="New dungeon">+</button>' +
-      "</div>" +
-      (cdForm ? cdFormHtml() : "") +
-      (open.length
-        ? cards(open)
-        : !cdForm
-        ? '<div class="card"><div class="empty">' + (done.length ? "Every dungeon is cleared. Tap + to build a new one." : "No dungeons yet. Tap + to build your first one.") + "</div></div>"
-        : "") +
-      doneFold("cd", "Cleared dungeons", done.length, cards(done))
-    );
-  }
-
   function dgCard(g) {
     var total = g.steps.length;
     var count = g.steps.filter(function (s) {
@@ -6338,7 +6466,7 @@
 
   var pages = {
     management: function () {
-      var names = { workout: "Workout", muscles: "Muscles", money: "Money", habits: "Habits", food: "Food", shop: "Shop" };
+      var names = { workout: "Workout", muscles: "Muscles", money: "Money", habits: "Habits", food: "Food", shop: "Shop", skills: "Skill tree" };
       if (!names[mgmtTab]) return mgmtMenuHtml();
       var body =
         mgmtTab === "money" ? pages.money() :
@@ -6346,6 +6474,7 @@
         mgmtTab === "habits" ? habitsHtml() :
         mgmtTab === "food" ? foodHtml() :
         mgmtTab === "shop" ? shopHtml() :
+        mgmtTab === "skills" ? skillsHtml() :
         '<div id="wk"></div>';
       if (mgmtTab === "habits" && hbSlot) return body;
       return (
@@ -6405,7 +6534,7 @@
           '<details class="fold" data-fold="dstats"' + (foldOpen.dstats ? " open" : "") + "><summary>More stats</summary>" +
           '<div class="grid" style="margin: 8px 0 0">' +
             '<div class="stat"><span class="lbl">Quests done</span><b>' + S.doneQ + "</b></div>" +
-            '<div class="stat"><span class="lbl">Dungeons cleared</span><b>' + (S.doneD + S.doneCd) + "</b></div>" +
+            '<div class="stat"><span class="lbl">Dungeons + skills</span><b>' + (S.doneD + S.doneCd) + "</b></div>" +
             '<div class="stat"><span class="lbl">Total EXP</span><b>' + S.total + "</b></div>" +
             '<div class="stat"><span class="lbl">Next milestone</span><b style="font-size: 16px">' + esc(nextMilestone()) + "</b></div>" +
             '<div class="stat"><span class="lbl">Next soldier</span><b style="font-size: 20px">' + (armyFull() ? "Full" : questProg() + " / " + SOLDIER_QUOTA) + "</b></div>" +
@@ -6607,9 +6736,7 @@
     },
 
     dungeons: function () {
-      if (dgMode === "normal") return dgNormalHtml();
-      if (dgMode === "rank") return '<div class="m-head"><button class="btn sm" data-dgback="1">‹ Dungeons</button><h2>Rank Dungeon</h2></div>' + pages.rankDungeons();
-      return dgChooserHtml();
+      return pages.rankDungeons();
     },
 
     rankDungeons: function () {
@@ -6911,7 +7038,7 @@
         ["Longest streak", S.longest],
         ["Total EXP", S.total],
         ["Quests done", S.doneQ],
-        ["Dungeons cleared", S.doneD + S.doneCd],
+        ["Dungeons + skills", S.doneD + S.doneCd],
         ["Rebirths", S.rebirths],
         ["Rank", rank()]
       ];
@@ -7571,8 +7698,8 @@
       var b = B ? B[k] : undefined;
       var v;
       if (k === "workouts") v = mgWorkouts(b, L[k], R[k]);
-      else if (k === "split" || k === "mis") v = mgAtomic(b, L[k], R[k], nl);
-      else if ((k === "cdg" || k === "shop" || k === "shopLog") && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
+      else if (k === "split" || k === "mis" || k === "skpaid") v = mgAtomic(b, L[k], R[k], nl);
+      else if ((k === "cdg" || k === "shop" || k === "shopLog" || k === "trees") && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
       else v = mgVal(b, L[k], R[k], nl);
       if (v !== undefined) out[k] = v;
     });
@@ -8458,7 +8585,6 @@
     resetRecurring();
     resetHabitSubs();
     checkOverdue();
-    checkDungeonDeadlines();
     updateWorkoutXp();
     updateMission();
     evaluateBoss();
@@ -8707,6 +8833,34 @@
       render();
     });
 
+    onEach(v, "#skTAdd", function () { skAddTree(); });
+    onEach(v, "[data-skfold]", function (b) { skClosed[b.dataset.skfold] = !skClosed[b.dataset.skfold]; render(); });
+    onEach(v, "[data-skpin]", function (b) {
+      var a = b.dataset.skpin.split(":");
+      var t = skTree(a[0]);
+      var n = t && skNode(t, a[1]);
+      if (!n) return;
+      n.f = n.f ? 0 : 1;
+      save();
+      render();
+    });
+    v.querySelectorAll(".sk-c").forEach(function (i) { i.onchange = function () { skSetCur(i.dataset.skc, i.value); }; });
+    onEach(v, "[data-skopen]", function (b) { skAdd = +b.dataset.skopen; render(); });
+    onEach(v, "[data-skcancel]", function () { skAdd = 0; skEdit = ""; render(); });
+    onEach(v, "[data-skgo]", function (b) { skAddNode(b.dataset.skgo); });
+    onEach(v, "[data-skm]", function (b) { skMaster(b.dataset.skm); });
+    onEach(v, "[data-sku]", function (b) { skUnmaster(b.dataset.sku); });
+    onEach(v, "[data-skedit]", function (b) { skEdit = b.dataset.skedit; render(); });
+    onEach(v, "[data-sksave]", function (b) { skSaveEdit(b.dataset.sksave); });
+    onEach(v, "[data-skdel]", function (b) { skDelNode(b.dataset.skdel); });
+    onEach(v, "[data-skdelt]", function (b) {
+      var t = skTree(b.dataset.skdelt);
+      if (!t || !confirm("Delete the whole " + t.n + " tree?")) return;
+      S.trees = S.trees.filter(function (x) { return x !== t; });
+      skAdd = 0;
+      save();
+      render();
+    });
     onEach(v, "#shpAdd", function () { shopAdd(); });
     onEach(v, "[data-shpbuy]", function (b) { shopBuy(b.dataset.shpbuy); });
     onEach(v, "[data-shpedit]", function (b) { shopEdit = +b.dataset.shpedit; render(); });
@@ -9058,162 +9212,6 @@
       questTab = b.dataset.qtab;
       sfx("tick");
       render();
-    });
-
-    onEach(v, "[data-dgmode]", function (b) {
-      dgMode = b.dataset.dgmode;
-      cdForm = null;
-      sfx("tick");
-      render();
-    });
-
-    onEach(v, "[data-dgback]", function () {
-      dgMode = "";
-      cdForm = null;
-      sfx("tick");
-      render();
-    });
-
-    onEach(v, "[data-cdnew]", function () {
-      cdForm = cdForm && !cdForm.id ? null : { id: 0, t: "", due: "", floors: [{ t: "", done: false }] };
-      sfx("tick");
-      render();
-    });
-
-    onEach(v, "[data-cdedit]", function (b) {
-      var c = findCd(+b.dataset.cdedit);
-      if (!c) return;
-      cdForm = {
-        id: c.id,
-        t: c.t,
-        due: c.due || "",
-        floors: c.floors.map(function (f) {
-          return { t: f.t, done: f.done, xp: f.xp, on: f.on };
-        })
-      };
-      sfx("tick");
-      render();
-    });
-
-    onEach(v, "[data-cdcancel]", function () {
-      cdForm = null;
-      render();
-    });
-
-    onEach(v, "[data-cdfadd]", function () {
-      cdSync();
-      if (cdForm.floors.length >= CD_FLOORS) return;
-      cdForm.floors.push({ t: "", done: false });
-      sfx("tick");
-      render();
-      var ins = document.querySelectorAll("[data-cdf]");
-      if (ins.length) ins[ins.length - 1].focus();
-    });
-
-    onEach(v, "[data-cdfdel]", function (b) {
-      cdSync();
-      if (cdForm.floors.length <= 1) return;
-      cdForm.floors.splice(+b.dataset.cdfdel, 1);
-      sfx("tick");
-      render();
-    });
-
-    onEach(v, "[data-cdsave]", function () {
-      cdSave();
-    });
-
-    v.querySelectorAll("#cdName, [data-cdf]").forEach(function (el) {
-      el.oninput = cdSync;
-    });
-
-    onEach(v, "[data-cdclear]", function (b) {
-      var p = b.dataset.cdclear.split(":");
-      var c = findCd(+p[0]);
-      var i = +p[1];
-      if (!c || !c.floors[i] || c.floors[i].done || cdFloorsDone(c) !== i) return;
-      if (clockBlocked()) return;
-      c.floors[i].done = true;
-      var want = scaled(CD_FLOOR_XP);
-      var finished = cdFloorsDone(c) === c.floors.length;
-      var cap = capState();
-      var bonusNow = 0;
-      if (finished) {
-        c.doneOn = today();
-        c.seen = true;
-        if (c.pen) {
-          restore(c.pen);
-          toast("[SYSTEM] Late penalty refunded · +" + c.pen + " EXP");
-          c.pen = 0;
-        }
-        if (!c.counted && c.floors.length >= CD_MIN_FLOORS && cap.dc < CD_COUNT_DAY) {
-          c.counted = true;
-          S.doneCd++;
-          cap.dc++;
-        }
-        if (!c.bonus) bonusNow = cdBonus(c);
-      }
-      var room = Math.max(0, dungeonCap() - cap.dg);
-      var floorXp = Math.min(want, room);
-      var xp = floorXp;
-      if (bonusNow) {
-        var bonusPaid = Math.min(bonusNow, Math.max(0, room - floorXp));
-        c.bonus = bonusPaid;
-        xp += bonusPaid;
-      }
-      cap.dg += xp;
-      c.floors[i].xp = floorXp;
-      c.floors[i].on = today();
-      var ups = xp ? gain(xp) : 0;
-      if (xp < want + bonusNow) toast("[LIMIT] Daily dungeon EXP cap reached (" + dungeonCap() + ").");
-      if (finished) {
-        toast("[DUNGEON CLEARED] " + c.t + " · +" + xp + " EXP");
-        if (!ups) overlay("★", "DUNGEON CLEARED", c.t);
-        sfx("clear");
-      } else {
-        toast("[SYSTEM] Floor " + (i + 1) + " cleared · +" + xp + " EXP. Floor " + (i + 2) + " is open.");
-        sfx("accept");
-      }
-      save();
-      render();
-    });
-
-    onEach(v, "[data-cdundo]", function (b) {
-      var p = b.dataset.cdundo.split(":");
-      var c = findCd(+p[0]);
-      var i = +p[1];
-      if (!c || !c.floors[i] || !c.floors[i].done || cdFloorsDone(c) !== i + 1) return;
-      var back = c.floors[i].xp || 0;
-      var fullNow = cdFloorsDone(c) === c.floors.length;
-      var capBack = back + (fullNow ? c.bonus || 0 : 0);
-      if (S.cap && c.floors[i].on === S.cap.d) S.cap.dg = Math.max(0, S.cap.dg - capBack);
-      if (fullNow) {
-        back += c.bonus || 0;
-        c.bonus = 0;
-        if (c.counted) {
-          c.counted = false;
-          S.doneCd = Math.max(0, S.doneCd - 1);
-        }
-      }
-      c.floors[i].done = false;
-      delete c.floors[i].xp;
-      delete c.doneOn;
-      if (back) lose(back);
-      toast("[SYSTEM] Floor restored" + (back ? " · -" + back + " EXP" : ""));
-      sfx("undo");
-      save();
-      render();
-    });
-
-    onEach(v, "[data-cddel]", function (b) {
-      var c = findCd(+b.dataset.cddel);
-      if (c && confirm("Delete the dungeon \u201c" + c.t + "\u201d and its floors?")) {
-        S.cdg = S.cdg.filter(function (x) {
-          return x !== c;
-        });
-        if (cdForm && cdForm.id === c.id) cdForm = null;
-        save();
-        render();
-      }
     });
 
     onEach(v, "[data-dclear]", function (b) {
