@@ -2485,6 +2485,7 @@
     });
 
     if (typeof s.sound !== "boolean") s.sound = true;
+    s.emOff = !!s.emOff;
 
     if (DORDER.indexOf(s.rank) < 0) {
       var r0 = "E";
@@ -7137,6 +7138,12 @@
         "</div>" +
 
         '<div class="card">' +
+          '<div class="lbl" style="margin-bottom: 8px">Emergency quests</div>' +
+          '<label class="chip"><input type="checkbox" id="emon"' + (S.emOff ? "" : " checked") + "> Surprise time-limited quests</label>" +
+          '<p class="m-muted" style="margin: 8px 0 0">They only ask for a quest, daily or habit you can do right then, never a workout. The daily mission stays on either way.</p>' +
+        "</div>" +
+
+        '<div class="card">' +
           '<div class="lbl" style="margin-bottom: 8px">Alerts and backup</div>' +
           '<div class="row">' +
             '<label class="chip"><input type="checkbox" id="ntf"' + (S.notify ? " checked" : "") + "> Timer alerts (notify when time is up)</label>" +
@@ -8259,6 +8266,19 @@
     return d.getTime();
   }
 
+  // Only tasks the player can do right now, anywhere: never workouts or anything tied to a place or time.
+  function emOptions() {
+    var t = today();
+    var out = [];
+    var q = S.quests.filter(function (x) { return !x.done && availableToday(x); }).length;
+    var dy = S.dailies.filter(function (d) { return !d.done && availableToday(d); }).length;
+    var hb = habitsOn(t).filter(function (h) { return habitEntry(t, h.id) < 0; }).length;
+    if (q >= 1) out.push({ k: "q", n: Math.min(2, q) });
+    if (dy >= 1) out.push({ k: "dy", n: Math.min(2, dy) });
+    if (hb >= 1) out.push({ k: "hb", n: Math.min(2, hb) });
+    return out;
+  }
+
   function emActive() {
     var E = S.mis && S.mis.em;
     return !!(E && E.on && !E.ok && !E.fail);
@@ -8297,7 +8317,7 @@
       var avoid = M ? M.k : "";
       var k = misPick(t + "|m|" + S.rebirths, avoid, MIS_KINDS);
       M = S.mis = { d: t, k: k, n: misAmount(k, false), b: misMetric(k), ok: 0, st: st, lf: lf, seen: "", em: null };
-      if (misHash(t + "|e|" + S.rebirths) % 100 < EM_CHANCE) {
+      if (!S.emOff && misHash(t + "|e|" + S.rebirths) % 100 < EM_CHANCE) {
         var ek = misPick(t + "|ek|" + S.rebirths, "", ["q", "dy", "hb", "xp"]);
         M.em = { k: ek, n: misAmount(ek, true), b: 0, at: 8 + (misHash(t + "|h|" + S.rebirths) % 12), on: 0, due: 0, ok: 0, fail: 0, dead: 0, shown: 0 };
       }
@@ -8305,10 +8325,18 @@
     }
 
     var E = M.em;
+    if (E && S.emOff && !E.on) {
+      M.em = E = null;
+      changed = true;
+    }
     if (E && !E.on && !E.ok && !E.fail && !E.dead) {
       var hr = new Date().getHours();
       if (hr >= E.at) {
-        if (hr <= 20) {
+        var opt = hr <= 20 ? emOptions() : [];
+        if (opt.length) {
+          var pk = opt[misHash(t + "|ep|" + S.rebirths) % opt.length];
+          E.k = pk.k;
+          E.n = pk.n;
           E.on = Date.now();
           E.due = Math.min(E.on + EM_HOURS * 36e5, endOfDayMs());
           E.b = misMetric(E.k);
@@ -9519,6 +9547,15 @@
           installEvt = null;
           render();
         });
+      };
+    }
+
+    var emBox = $("emon");
+    if (emBox) {
+      emBox.onchange = function () {
+        S.emOff = !emBox.checked;
+        save();
+        render();
       };
     }
 
