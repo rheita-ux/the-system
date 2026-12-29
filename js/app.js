@@ -1431,6 +1431,11 @@
 
   // ---- Skill tree (real-life skills, built by the player) ----
   var skClosed = {};
+  var skSelTree = 0;
+  var skMode = "graph";
+  var skSel = "";
+  var skNewOpen = false;
+  var skView = {};
   function skCount() {
     var d = 0, n = 0;
     S.trees.forEach(function (t) { t.nodes.forEach(function (x) { n++; if (x.d) d++; }); });
@@ -1509,48 +1514,242 @@
     return h + "</li>";
   }
 
+  function skLayout(t) {
+    var kids = {};
+    var roots = [];
+    t.nodes.forEach(function (n) { kids[n.id] = []; });
+    t.nodes.forEach(function (n) { if (n.p.length) kids[n.p[0]].push(n); else roots.push(n); });
+    var leaves = {};
+    function lv(n) {
+      var k = kids[n.id];
+      leaves[n.id] = k.length ? k.reduce(function (a, c) { return a + lv(c); }, 0) : 1;
+      return leaves[n.id];
+    }
+    var total = roots.reduce(function (a, r) { return a + lv(r); }, 0) || 1;
+    var span = Math.min(170, Math.max(36, total * 34));
+    var base = roots.length === 1 ? 0 : 80;
+    var pos = {};
+    var x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    function put(n, a0, a1) {
+      var ang = ((a0 + a1) / 2) * Math.PI / 180;
+      var r = base + skDepth(t, n) * 125;
+      var x = r * Math.sin(ang);
+      var y = -r * Math.cos(ang);
+      pos[n.id] = { x: x, y: y };
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      var k = kids[n.id];
+      var tot = k.reduce(function (a, c) { return a + leaves[c.id]; }, 0);
+      var cur = a0;
+      k.forEach(function (c) {
+        var w = ((a1 - a0) * leaves[c.id]) / tot;
+        put(c, cur, cur + w);
+        cur += w;
+      });
+    }
+    var cur0 = -span / 2;
+    roots.forEach(function (r) {
+      var w = (span * leaves[r.id]) / total;
+      put(r, cur0, cur0 + w);
+      cur0 += w;
+    });
+    return { pos: pos, x0: x0, x1: x1, y0: y0, y1: y1 };
+  }
+
+  function skLabel(n) {
+    return n.n.length > 15 ? n.n.slice(0, 14) + "…" : n.n;
+  }
+
+  function skGraphHtml(t) {
+    var L = skLayout(t);
+    var pad = 75;
+    var fit = { x: L.x0 - pad, y: L.y0 - pad, w: L.x1 - L.x0 + 2 * pad, h: L.y1 - L.y0 + 2 * pad };
+    if (fit.w < 340) { fit.x -= (340 - fit.w) / 2; fit.w = 340; }
+    if (fit.h < 300) { fit.y -= (300 - fit.h) / 2; fit.h = 300; }
+    var vw = skView[t.id] || fit;
+    var h = '<div class="sk-graph"><svg id="skSvg" data-t="' + t.id + '" data-fit="' + esc(JSON.stringify(fit)) + '" viewBox="' + vw.x + " " + vw.y + " " + vw.w + " " + vw.h + '" preserveAspectRatio="xMidYMid meet">' +
+      '<defs><filter id="skGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+    t.nodes.forEach(function (n) {
+      n.p.forEach(function (pid, i) {
+        var a = L.pos[pid], b = L.pos[n.id], q = skNode(t, pid);
+        if (!a || !b || !q) return;
+        var cls = q.d && n.d ? "lit" : q.d ? "open" : "";
+        h += '<line class="sk-e ' + cls + (i ? " alt" : "") + '" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+      });
+    });
+    t.nodes.forEach(function (n) {
+      var q = L.pos[n.id];
+      var st = n.d ? "done" : skOpen(t, n) ? "open" : "lock";
+      h += '<g class="sk-dn ' + st + (skSel === t.id + ":" + n.id ? " sel" : "") + '" data-skn="' + t.id + ":" + n.id + '" transform="translate(' + q.x + " " + q.y + ')">' +
+        '<circle r="26" fill="transparent"/>' +
+        '<polygon class="sk-dp" points="0,-17 17,0 0,17 -17,0"' + (st === "lock" ? "" : ' filter="url(#skGlow)"') + "/>" +
+        (n.f && !n.d ? '<text class="sk-star" y="4" text-anchor="middle">★</text>' : "") +
+        '<text class="sk-lb" y="36" text-anchor="middle">' + esc(skLabel(n)) + "</text></g>";
+    });
+    h += "</svg>";
+    h += '<div class="sk-zoom"><button class="btn sm" data-skzoom="0.8" aria-label="Zoom in">+</button><button class="btn sm" data-skzoom="1.25" aria-label="Zoom out">−</button><button class="btn sm" data-skfit="' + t.id + '" aria-label="Reset view">⟲</button></div>';
+    var sn = skSel.split(":");
+    var n = +sn[0] === t.id ? skNode(t, sn[1]) : null;
+    if (n) h += skPopHtml(t, n, L.pos[n.id].y > (L.y0 + L.y1) / 2);
+    return h + "</div>";
+  }
+
+  function skPopHtml(t, n, top) {
+    var open = skOpen(t, n);
+    var ref = t.id + ":" + n.id;
+    var h = '<div class="sk-pop' + (top ? " top" : "") + '"><div class="sk-pop-h"><b>' + (n.d ? '<span class="sk-ck">✔</span> ' : "") + esc(n.n) + '</b><button class="m-x" data-skclose="1" aria-label="Close">✕</button></div>';
+    if (n.g) h += '<div class="m-muted">' + esc(n.g) + "</div>";
+    if (n.t && !n.d && open) {
+      h += '<div class="sk-pr"><input type="number" class="sk-c" min="0" max="100000" step="1" inputmode="numeric" data-skc="' + ref + '" value="' + n.c + '"> / ' + n.t +
+        (n.u ? " " + esc(n.u) : "") + (n.c >= n.t ? ' <b class="sk-rdy">Ready</b>' : "") + "</div>";
+    } else if (n.t) {
+      h += '<div class="m-muted mono">' + (n.d ? n.t : n.c) + " / " + n.t + (n.u ? " " + esc(n.u) : "") + "</div>";
+    }
+    var dt = skDueText(n);
+    if (dt) h += '<div class="m-muted">' + dt + "</div>";
+    if (!n.d && !open) {
+      var need = n.p.map(function (pid) { return skNode(t, pid); }).filter(function (q) { return q && !q.d; }).map(function (q) { return esc(q.n); });
+      h += '<div class="m-muted">🔒 Needs: ' + need.join(", ") + "</div>";
+    }
+    h += '<div class="sk-btns" style="margin-top: 8px">';
+    if (!n.d && open) {
+      h += '<button class="btn sm' + (n.f ? " on" : "") + '" data-skpin="' + ref + '" aria-label="Focus">' + (n.f ? "★" : "☆") + "</button>";
+      h += '<button class="btn sm" data-skm="' + ref + '">Master +' + skReward(t, n) + "</button>";
+    }
+    if (n.d) h += '<button class="btn sm" data-sku="' + ref + '">Undo</button>';
+    h += '<button class="btn sm" data-skedit="' + ref + '">Edit</button><button class="m-x" data-skdel="' + ref + '" aria-label="Remove">✕</button></div></div>';
+    return h;
+  }
+
+  function skAddFormHtml(t) {
+    var html = "";
+    if (skAdd === t.id) {
+      html += '<div class="sk-form"><div class="lbl">Add a skill</div>' +
+        '<input id="skN" type="text" maxlength="40" placeholder="Skill, e.g. Diamond push-up">' +
+        '<input id="skG" type="text" maxlength="80" placeholder="What counts as mastered, e.g. clean reps, full range">' +
+        '<div class="sk-3"><input id="skT" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="Target (optional)">' +
+        '<input id="skU" type="text" maxlength="12" placeholder="Unit (reps, s)">' +
+        '<input id="skD" type="date" min="' + today() + '"></div>';
+      if (t.nodes.length) {
+        html += '<div class="lbl" style="margin-top: 8px">Unlocks after (pick none to start a new root)</div><div class="sk-pars">';
+        t.nodes.forEach(function (n) { html += '<label class="chip"><input type="checkbox" class="skpar" value="' + n.id + '"> ' + esc(n.n) + "</label>"; });
+        html += "</div>";
+      }
+      html += '<label class="chip" style="margin-top: 8px"><input type="checkbox" id="skAlr"> I already have this skill (no reward)</label>' +
+        '<div class="row"><button class="btn" data-skgo="' + t.id + '">Add skill</button><button class="btn" data-skcancel="1">Close</button></div></div>';
+    } else {
+      html += '<div class="row" style="margin-top: 10px">' +
+        (t.nodes.length < SK_NODES ? '<button class="btn sm" data-skopen="' + t.id + '">+ Add skill</button>' : "") +
+        '<button class="btn sm" data-skdelt="' + t.id + '">Delete tree</button></div>';
+    }
+    return html;
+  }
+
   function skillsHtml() {
-    var html =
+    var newForm =
       '<div class="card fd-form">' +
         '<div class="lbl">New skill tree</div>' +
         '<input id="skTN" type="text" maxlength="40" placeholder="e.g. Planche, Pull-ups, Guitar">' +
         '<button class="btn" id="skTAdd">Create tree</button>' +
       "</div>";
     if (!S.trees.length) {
-      return html + '<div class="card m-empty">No skill trees yet. Create one, then add skills with what each one requires. A skill stays locked until the skills before it are mastered.</div>';
+      return newForm + '<div class="card m-empty">No skill trees yet. Create one, then add skills with what each one requires. A skill stays locked until the skills before it are mastered.</div>';
     }
-    S.trees.forEach(function (t) {
-      var done = t.nodes.filter(function (n) { return n.d; }).length;
-      var closed = !!skClosed[t.id];
-      html += '<div class="card"><div class="td-h"><button class="sk-fold" data-skfold="' + t.id + '">' + (closed ? "▸ " : "▾ ") + esc(t.n) + '</button><span class="mono m-muted">' + done + " / " + t.nodes.length + " mastered</span></div>";
-      if (t.nodes.length) html += '<div class="bar"><i style="width: ' + Math.round((done / t.nodes.length) * 100) + '%"></i></div>';
-      if (!closed) {
-        var roots = t.nodes.filter(function (n) { return !n.p.length; });
-        if (roots.length) html += '<ul class="sk-ul sk-root">' + roots.map(function (n) { return skNodeHtml(t, n); }).join("") + "</ul>";
-        else html += '<p class="m-muted">Empty. Add the first skill.</p>';
-        if (t.nodes.length >= 3) html += '<p class="m-muted">Master every skill for a tree bonus of +' + skBonus(t) + " EXP.</p>";
-        if (skAdd === t.id) {
-          html += '<div class="sk-form"><div class="lbl">Add a skill</div>' +
-            '<input id="skN" type="text" maxlength="40" placeholder="Skill, e.g. Diamond push-up">' +
-            '<input id="skG" type="text" maxlength="80" placeholder="What counts as mastered, e.g. clean reps, full range">' +
-            '<div class="sk-3"><input id="skT" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="Target (optional)">' +
-            '<input id="skU" type="text" maxlength="12" placeholder="Unit (reps, s)">' +
-            '<input id="skD" type="date" min="' + today() + '"></div>';
-          if (t.nodes.length) {
-            html += '<div class="lbl" style="margin-top: 8px">Unlocks after (pick none to start a new root)</div><div class="sk-pars">';
-            t.nodes.forEach(function (n) { html += '<label class="chip"><input type="checkbox" class="skpar" value="' + n.id + '"> ' + esc(n.n) + "</label>"; });
-            html += "</div>";
-          }
-          html += '<label class="chip" style="margin-top: 8px"><input type="checkbox" id="skAlr"> I already have this skill (no reward)</label>' +
-            '<div class="row"><button class="btn" data-skgo="' + t.id + '">Add skill</button><button class="btn" data-skcancel="1">Close</button></div></div>';
-        } else if (t.nodes.length < SK_NODES) {
-          html += '<div class="row" style="margin-top: 10px"><button class="btn sm" data-skopen="' + t.id + '">+ Add skill</button>' +
-            '<button class="btn sm" data-skdelt="' + t.id + '">Delete tree</button></div>';
-        }
-      }
-      html += "</div>";
+    var t = skTree(skSelTree) || S.trees[0];
+    skSelTree = t.id;
+    var html = '<div class="sk-tabs">';
+    S.trees.forEach(function (x) {
+      html += '<button class="chip' + (x.id === t.id ? " on" : "") + '" data-sktree="' + x.id + '">' + esc(x.n) + "</button>";
     });
+    if (S.trees.length < SK_TREES) html += '<button class="chip" data-sknew="1">+ New</button>';
+    html += "</div>";
+    if (skNewOpen) html += newForm;
+    var done = t.nodes.filter(function (n) { return n.d; }).length;
+    html += '<div class="card"><div class="td-h"><b>' + esc(t.n) + '</b><span class="mono m-muted">' + done + " / " + t.nodes.length + " mastered</span></div>";
+    if (t.nodes.length) html += '<div class="bar"><i style="width: ' + Math.round((done / t.nodes.length) * 100) + '%"></i></div>';
+    html += '<div class="sk-tabs" style="margin: 10px 0"><button class="chip' + (skMode === "graph" ? " on" : "") + '" data-skmode="graph">Graph</button><button class="chip' + (skMode === "list" ? " on" : "") + '" data-skmode="list">List</button></div>';
+    if (!t.nodes.length) {
+      html += '<p class="m-muted">Empty. Add the first skill.</p>';
+    } else if (skMode === "graph") {
+      html += skGraphHtml(t);
+    } else {
+      var roots = t.nodes.filter(function (n) { return !n.p.length; });
+      html += '<ul class="sk-ul sk-root">' + roots.map(function (n) { return skNodeHtml(t, n); }).join("") + "</ul>";
+    }
+    if (t.nodes.length >= 3) html += '<p class="m-muted">Master every skill for a tree bonus of +' + skBonus(t) + " EXP.</p>";
+    html += skAddFormHtml(t) + "</div>";
     return html;
+  }
+
+  function skBind(v) {
+    var svg = v.querySelector("#skSvg");
+    if (!svg) return;
+    var tid = +svg.dataset.t;
+    var fit = JSON.parse(svg.dataset.fit);
+    var vw = skView[tid] || (skView[tid] = { x: fit.x, y: fit.y, w: fit.w, h: fit.h });
+    function apply() { svg.setAttribute("viewBox", vw.x + " " + vw.y + " " + vw.w + " " + vw.h); }
+    function sc() {
+      var r = svg.getBoundingClientRect();
+      return Math.max(vw.w / r.width, vw.h / r.height) || 1;
+    }
+    function zoom(f) {
+      var nw = Math.max(fit.w * 0.3, Math.min(fit.w * 3, vw.w * f));
+      f = nw / vw.w;
+      vw.x += (vw.w - vw.w * f) / 2;
+      vw.y += (vw.h - vw.h * f) / 2;
+      vw.w *= f;
+      vw.h *= f;
+      apply();
+    }
+    apply();
+    var ptrs = {};
+    var moved = false;
+    var sx = 0, sy = 0, pinch = 0;
+    svg.addEventListener("pointerdown", function (e) {
+      if (!Object.keys(ptrs).length) { moved = false; sx = e.clientX; sy = e.clientY; }
+      ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    });
+    svg.addEventListener("pointermove", function (e) {
+      var o = ptrs[e.pointerId];
+      if (!o) return;
+      var ids = Object.keys(ptrs);
+      var dx = e.clientX - o.x, dy = e.clientY - o.y;
+      o.x = e.clientX; o.y = e.clientY;
+      if (ids.length === 1) {
+        if (!moved && Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 8) moved = true;
+        if (moved) {
+          var k = sc();
+          vw.x -= dx * k;
+          vw.y -= dy * k;
+          apply();
+        }
+      } else if (ids.length === 2) {
+        moved = true;
+        var a = ptrs[ids[0]], b = ptrs[ids[1]];
+        var d = Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+        if (pinch > 0 && d > 0) zoom(pinch / d);
+        pinch = d;
+      }
+    });
+    function up(e) { delete ptrs[e.pointerId]; pinch = 0; }
+    svg.addEventListener("pointerup", up);
+    svg.addEventListener("pointercancel", up);
+    svg.addEventListener("pointerleave", up);
+    svg.addEventListener("wheel", function (e) { e.preventDefault(); zoom(e.deltaY > 0 ? 1.12 : 0.89); }, { passive: false });
+    svg.querySelectorAll("[data-skn]").forEach(function (g) {
+      g.onclick = function () {
+        if (moved) return;
+        skSel = g.dataset.skn;
+        render();
+      };
+    });
+    svg.addEventListener("click", function (e) {
+      if (moved || !skSel) return;
+      if (e.target.closest && e.target.closest("[data-skn]")) return;
+      skSel = "";
+      render();
+    });
+    v.querySelectorAll("[data-skzoom]").forEach(function (b) { b.onclick = function () { zoom(+b.dataset.skzoom); }; });
+    v.querySelectorAll("[data-skfit]").forEach(function (b) { b.onclick = function () { delete skView[tid]; render(); }; });
   }
 
   function skAddTree() {
@@ -1560,6 +1759,9 @@
     var t = { id: S.nextTree++, n: n.slice(0, 40), nx: 1, b: 0, nodes: [] };
     S.trees.push(t);
     skAdd = t.id;
+    skSelTree = t.id;
+    skNewOpen = false;
+    skSel = "";
     save();
     render();
   }
@@ -8845,12 +9047,17 @@
       render();
     });
     v.querySelectorAll(".sk-c").forEach(function (i) { i.onchange = function () { skSetCur(i.dataset.skc, i.value); }; });
+    onEach(v, "[data-sktree]", function (b) { skSelTree = +b.dataset.sktree; skSel = ""; skAdd = 0; skEdit = ""; render(); });
+    onEach(v, "[data-sknew]", function () { skNewOpen = !skNewOpen; render(); });
+    onEach(v, "[data-skmode]", function (b) { skMode = b.dataset.skmode; render(); });
+    onEach(v, "[data-skclose]", function () { skSel = ""; render(); });
+    skBind(v);
     onEach(v, "[data-skopen]", function (b) { skAdd = +b.dataset.skopen; render(); });
     onEach(v, "[data-skcancel]", function () { skAdd = 0; skEdit = ""; render(); });
     onEach(v, "[data-skgo]", function (b) { skAddNode(b.dataset.skgo); });
     onEach(v, "[data-skm]", function (b) { skMaster(b.dataset.skm); });
     onEach(v, "[data-sku]", function (b) { skUnmaster(b.dataset.sku); });
-    onEach(v, "[data-skedit]", function (b) { skEdit = b.dataset.skedit; render(); });
+    onEach(v, "[data-skedit]", function (b) { skEdit = b.dataset.skedit; skMode = "list"; render(); });
     onEach(v, "[data-sksave]", function (b) { skSaveEdit(b.dataset.sksave); });
     onEach(v, "[data-skdel]", function (b) { skDelNode(b.dataset.skdel); });
     onEach(v, "[data-skdelt]", function (b) {
@@ -8858,6 +9065,8 @@
       if (!t || !confirm("Delete the whole " + t.n + " tree?")) return;
       S.trees = S.trees.filter(function (x) { return x !== t; });
       skAdd = 0;
+      skSel = "";
+      skSelTree = 0;
       save();
       render();
     });
