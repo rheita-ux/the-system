@@ -1450,6 +1450,15 @@
     n.p.forEach(function (pid) { var q = skNode(t, pid); if (q) m = Math.max(m, skDepth(t, q)); });
     return m + 1;
   }
+  function skDesc(t, id) {
+    var out = {};
+    (function walk(x) {
+      t.nodes.forEach(function (k) {
+        if (k.p.indexOf(x) >= 0 && !out[k.id]) { out[k.id] = 1; walk(k.id); }
+      });
+    })(id);
+    return out;
+  }
   function skReward(t, n) { return scaled(60 + 20 * Math.min(10, skDepth(t, n))); }
   function skBonus(t) { return Math.min(scaled(400), scaled(20 * t.nodes.length)); }
   function skProg(n) {
@@ -1471,6 +1480,17 @@
     return pinned.concat(rest).slice(0, max);
   }
 
+  function skParentsHtml(t, n) {
+    var bad = skDesc(t, n.id);
+    var list = t.nodes.filter(function (x) { return x.id !== n.id && !bad[x.id]; });
+    if (!list.length) return "";
+    var h = '<div class="lbl" style="margin-top: 6px">Unlocks after (pick none to make it a starting skill)</div><div class="sk-pars">';
+    list.forEach(function (x) {
+      h += '<label class="chip"><input type="checkbox" class="skpar-e" value="' + x.id + '"' + (n.p.indexOf(x.id) >= 0 ? " checked" : "") + "> " + esc(x.n) + "</label>";
+    });
+    return h + "</div>";
+  }
+
   function skNodeHtml(t, n) {
     var open = skOpen(t, n);
     var st = n.d ? "done" : open ? "open" : "lock";
@@ -1482,6 +1502,7 @@
         '<div class="sk-3"><input id="skET" type="number" min="0" max="100000" step="1" inputmode="numeric" value="' + (n.t || "") + '" placeholder="Target">' +
         '<input id="skEU" type="text" maxlength="12" value="' + esc(n.u) + '" placeholder="Unit (reps, s)">' +
         '<input id="skED" type="date" value="' + esc(n.due) + '"></div>' +
+        skParentsHtml(t, n) +
         '<div class="row"><button class="btn sm" data-sksave="' + ref + '">Save</button><button class="btn sm" data-skcancel="1">Cancel</button></div></div>';
     } else {
       h += '<div class="sk-main"><b>' + (n.d ? "✔ " : st === "lock" ? "🔒 " : "") + esc(n.n) + "</b>" +
@@ -1911,6 +1932,16 @@
     n.t = Math.max(0, Math.min(100000, Math.floor(parseFloat($("skET").value)) || 0));
     n.u = $("skEU").value.trim().slice(0, 12);
     n.due = $("skED").value || "";
+    if (document.querySelector(".skpar-e") || !t.nodes.some(function (x) { return x.id !== n.id; })) {
+      var chosen = [];
+      document.querySelectorAll(".skpar-e").forEach(function (c) { if (c.checked) chosen.push(+c.value); });
+      var keep = n.p.filter(function (x) { return chosen.indexOf(x) >= 0; });
+      chosen.forEach(function (x) { if (keep.indexOf(x) < 0) keep.push(x); });
+      if (n.d && keep.some(function (x) { var q = skNode(t, x); return q && !q.d; })) {
+        return toast("[ERROR] This skill is already mastered. Pick only mastered skills, or undo it first.");
+      }
+      n.p = keep;
+    }
     skEdit = "";
     save();
     render();
@@ -3675,13 +3706,8 @@
         var nid = Math.floor(+n.id);
         var nn = typeof n.n === "string" ? n.n.trim().slice(0, 40) : "";
         if (!(nid >= 1) || !nn || seen[nid]) return;
-        var ps = [];
-        (Array.isArray(n.p) ? n.p : []).forEach(function (x) {
-          x = Math.floor(+x);
-          if (seen[x] && ps.indexOf(x) < 0) ps.push(x);
-        });
         nodes.push({
-          id: nid, n: nn, g: typeof n.g === "string" ? n.g.trim().slice(0, 80) : "", p: ps, d: +n.d || 0, r: Math.max(0, Math.floor(+n.r) || 0),
+          id: nid, n: nn, g: typeof n.g === "string" ? n.g.trim().slice(0, 80) : "", p: Array.isArray(n.p) ? n.p : [], d: +n.d || 0, r: Math.max(0, Math.floor(+n.r) || 0),
           t: Math.max(0, Math.min(100000, Math.floor(+n.t) || 0)), c: Math.max(0, Math.min(100000, Math.floor(+n.c) || 0)),
           u: typeof n.u === "string" ? n.u.trim().slice(0, 12) : "",
           due: typeof n.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(n.due) ? n.due : "",
@@ -3689,6 +3715,24 @@
         });
         seen[nid] = 1;
         if (nid > nmx) nmx = nid;
+      });
+      var acc = {};
+      function isAnc(a, b2, vis) {
+        if (vis[b2]) return false;
+        vis[b2] = 1;
+        return (acc[b2] || []).some(function (q) { return q === a || isAnc(a, q, vis); });
+      }
+      nodes.forEach(function (n) {
+        var ps = [];
+        n.p.forEach(function (x) {
+          x = Math.floor(+x);
+          if (!seen[x] || x === n.id || ps.indexOf(x) >= 0) return;
+          acc[n.id] = ps;
+          if (isAnc(n.id, x, {})) return;
+          ps.push(x);
+        });
+        acc[n.id] = ps;
+        n.p = ps;
       });
       trOut.push({ id: tid, n: tn, nx: Math.max(nmx + 1, Math.floor(+t.nx) || 1), b: Math.max(0, Math.floor(+t.b) || 0), nodes: nodes });
       if (tid > trMax) trMax = tid;
