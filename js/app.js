@@ -1658,15 +1658,15 @@
     skSelTree = t.id;
     var html = '<div class="sk-tabs">';
     S.trees.forEach(function (x) {
-      html += '<button class="chip' + (x.id === t.id ? " on" : "") + '" data-sktree="' + x.id + '">' + esc(x.n) + "</button>";
+      html += '<button class="btn sm' + (x.id === t.id ? " on" : "") + '" data-sktree="' + x.id + '">' + esc(x.n) + "</button>";
     });
-    if (S.trees.length < SK_TREES) html += '<button class="chip" data-sknew="1">+ New</button>';
+    if (S.trees.length < SK_TREES) html += '<button class="btn sm" data-sknew="1">+ New</button>';
     html += "</div>";
     if (skNewOpen) html += newForm;
     var done = t.nodes.filter(function (n) { return n.d; }).length;
     html += '<div class="card"><div class="td-h"><b>' + esc(t.n) + '</b><span class="mono m-muted">' + done + " / " + t.nodes.length + " mastered</span></div>";
     if (t.nodes.length) html += '<div class="bar"><i style="width: ' + Math.round((done / t.nodes.length) * 100) + '%"></i></div>';
-    html += '<div class="sk-tabs" style="margin: 10px 0"><button class="chip' + (skMode === "graph" ? " on" : "") + '" data-skmode="graph">Graph</button><button class="chip' + (skMode === "list" ? " on" : "") + '" data-skmode="list">List</button></div>';
+    html += '<div class="sk-tabs" style="margin: 10px 0"><button class="btn sm' + (skMode === "graph" ? " on" : "") + '" data-skmode="graph">Graph</button><button class="btn sm' + (skMode === "list" ? " on" : "") + '" data-skmode="list">List</button></div>';
     if (!t.nodes.length) {
       html += '<p class="m-muted">Empty. Add the first skill.</p>';
     } else if (skMode === "graph") {
