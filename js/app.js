@@ -1435,6 +1435,7 @@
   var skMode = "graph";
   var skSel = "";
   var skNewOpen = false;
+  var skRen = 0;
   var skView = {};
   function skCount() {
     var d = 0, n = 0;
@@ -1639,6 +1640,7 @@
     } else {
       html += '<div class="row" style="margin-top: 10px">' +
         (t.nodes.length < SK_NODES ? '<button class="btn sm" data-skopen="' + t.id + '">+ Add skill</button>' : "") +
+        '<button class="btn sm" data-skren="' + t.id + '">Rename tree</button>' +
         '<button class="btn sm" data-skdelt="' + t.id + '">Delete tree</button></div>';
     }
     return html;
@@ -1664,6 +1666,10 @@
     html += "</div>";
     if (skNewOpen) html += newForm;
     var done = t.nodes.filter(function (n) { return n.d; }).length;
+    if (skRen === t.id) {
+      html += '<div class="card"><div class="lbl">Rename tree</div><input id="skRN" type="text" maxlength="40" value="' + esc(t.n) + '">' +
+        '<div class="row" style="margin-top: 8px"><button class="btn sm" data-skrsave="' + t.id + '">Save</button><button class="btn sm" data-skcancel="1">Cancel</button></div></div>';
+    }
     html += '<div class="card"><div class="td-h"><b>' + esc(t.n) + '</b><span class="mono m-muted">' + done + " / " + t.nodes.length + " mastered</span></div>";
     if (t.nodes.length) html += '<div class="bar"><i style="width: ' + Math.round((done / t.nodes.length) * 100) + '%"></i></div>';
     html += '<div class="sk-tabs" style="margin: 10px 0"><button class="btn sm' + (skMode === "graph" ? " on" : "") + '" data-skmode="graph">Graph</button><button class="btn sm' + (skMode === "list" ? " on" : "") + '" data-skmode="list">List</button></div>';
@@ -1750,6 +1756,24 @@
     });
     v.querySelectorAll("[data-skzoom]").forEach(function (b) { b.onclick = function () { zoom(+b.dataset.skzoom); }; });
     v.querySelectorAll("[data-skfit]").forEach(function (b) { b.onclick = function () { delete skView[tid]; render(); }; });
+  }
+
+  function skRenameTree(id) {
+    var t = skTree(id);
+    if (!t) return;
+    var nn = $("skRN").value.trim().slice(0, 40);
+    if (!nn) return toast("[ERROR] Name the tree.");
+    if (nn !== t.n) {
+      var mv = function (a, b) {
+        if (S.skpaid[a]) { delete S.skpaid[a]; S.skpaid[b] = 1; }
+      };
+      t.nodes.forEach(function (n) { mv((t.n + "|" + n.n).toLowerCase(), (nn + "|" + n.n).toLowerCase()); });
+      mv("T|" + t.n.toLowerCase(), "T|" + nn.toLowerCase());
+      t.n = nn;
+    }
+    skRen = 0;
+    save();
+    render();
   }
 
   function skAddTree() {
@@ -9053,7 +9077,9 @@
     onEach(v, "[data-skclose]", function () { skSel = ""; render(); });
     skBind(v);
     onEach(v, "[data-skopen]", function (b) { skAdd = +b.dataset.skopen; render(); });
-    onEach(v, "[data-skcancel]", function () { skAdd = 0; skEdit = ""; render(); });
+    onEach(v, "[data-skcancel]", function () { skAdd = 0; skEdit = ""; skRen = 0; render(); });
+    onEach(v, "[data-skren]", function (b) { skRen = +b.dataset.skren; skAdd = 0; render(); });
+    onEach(v, "[data-skrsave]", function (b) { skRenameTree(b.dataset.skrsave); });
     onEach(v, "[data-skgo]", function (b) { skAddNode(b.dataset.skgo); });
     onEach(v, "[data-skm]", function (b) { skMaster(b.dataset.skm); });
     onEach(v, "[data-sku]", function (b) { skUnmaster(b.dataset.sku); });
