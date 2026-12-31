@@ -254,7 +254,8 @@
     ["rebirth", "Rebirth"],
     ["management", "Management"],
     ["statistics", "Statistics"],
-    ["settings", "Settings"]
+    ["settings", "Settings"],
+    ["hall", "The Hidden Hall"]
   ];
 
   var S = load();
@@ -3035,6 +3036,24 @@
 
     if (typeof s.sound !== "boolean") s.sound = true;
     s.emOff = !!s.emOff;
+    var hl = [];
+    (Array.isArray(s.hall) ? s.hall : []).slice(0, 100).forEach(function (c) {
+      if (!c || typeof c !== "object") return;
+      var hid = Math.floor(+c.id);
+      if (!(hid >= 1) || hl.some(function (x) { return x.id === hid; })) return;
+      var o = {
+        id: hid, type: c.type === "rebirth" ? "rebirth" : "regression", year: Math.floor(+c.year) || 0,
+        at: typeof c.at === "string" ? c.at.slice(0, 10) : "", rank: typeof c.rank === "string" ? c.rank.slice(0, 2) : "E",
+        title: typeof c.title === "string" ? c.title.slice(0, 30) : ""
+      };
+      ["level", "exp", "gold", "quests", "dailies", "dungeons", "bosses", "soldiers", "streak", "titles", "skills", "workouts", "habits", "rebirths", "missions"].forEach(function (k) {
+        o[k] = Math.max(0, Math.floor(+c[k]) || 0);
+      });
+      hl.push(o);
+    });
+    hl.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id; });
+    s.hall = hl;
+    s.year = /^\d{4}$/.test(String(s.year)) ? String(s.year) : String(typeof s.day === "string" && s.day.length >= 4 ? s.day.slice(0, 4) : today().slice(0, 4));
 
     if (DORDER.indexOf(s.rank) < 0) {
       var r0 = "E";
@@ -4505,6 +4524,119 @@
 
     toast("[SYSTEM] Late penalty refunded · +" + q.pen.xp + " EXP");
     delete q.pen;
+  }
+
+  // ---- Regression: every new year the game resets, and the old self is kept in the Hidden Hall ----
+  var HALL_RESET = ["level", "exp", "total", "streak", "longest", "lastDay", "doneQ", "doneD", "attrs", "aexp", "penalty", "dungeons", "nextD", "cdg", "nextCd", "doneCd",
+    "rank", "log", "boss", "freeze", "rest", "doneDy", "soldiers", "nextSd", "qCount", "qLog", "hCount", "hDone", "soldierPeak", "elites", "titles", "title",
+    "rebirthOpen", "bossOpen", "rebirths", "rebirthAt", "dlog", "dday", "gold", "gf", "shopLog", "nextShopL", "mis", "wxp", "xlog", "mile", "wdays", "smc", "cap"];
+  var hallIntro = null;
+
+  function hallCard(type) {
+    var wins = S.boss.hist.filter(function (h) { return h.result === "victory"; }).length;
+    var owned = Object.keys(S.elites).filter(function (k) { return S.elites[k] && S.elites[k].state === "owned"; }).length;
+    var wt = wornTitle();
+    return {
+      id: 0, type: type, year: +S.year, at: today(), level: S.level, rank: S.rank, title: wt ? wt.name.slice(0, 30) : "",
+      exp: S.total, gold: Math.max(0, S.gold), quests: S.doneQ, dailies: S.doneDy, dungeons: S.doneD, bosses: wins,
+      soldiers: S.soldiers.length + owned, streak: S.longest, titles: Object.keys(S.titles).length, skills: S.doneCd,
+      workouts: S.wdays, habits: S.hCount, rebirths: S.rebirths, missions: S.mis ? S.mis.st : 0
+    };
+  }
+
+  function hallPush(card) {
+    if (S.hall.some(function (c) { return c.id === card.id; })) return;
+    S.hall.unshift(card);
+    if (S.hall.length > 100) S.hall = S.hall.slice(0, 100);
+  }
+
+  function checkNewYear() {
+    if (clockBad) return;
+    var cur = today().slice(0, 4);
+    if (+S.year >= +cur) return;
+    var ended = S.year;
+    if (S.rebirthAt && S.rebirthAt.slice(0, 4) === ended) {
+      S.year = cur;
+      save();
+      toast("[SYSTEM] A new year begins. Your rebirth carried you through.");
+      return;
+    }
+    var card = hallCard("regression");
+    card.id = +ended;
+    hallPush(card);
+    var n = JSON.parse(JSON.stringify(S));
+    HALL_RESET.forEach(function (k) { delete n[k]; });
+    var f = rawFresh();
+    n.level = 1;
+    n.exp = 0;
+    n.total = 0;
+    n.rank = "E";
+    n.streak = 0;
+    n.longest = 0;
+    n.lastDay = null;
+    n.doneQ = 0;
+    n.doneD = 0;
+    n.doneCd = 0;
+    n.penalty = null;
+    n.dungeons = [];
+    n.nextD = 1;
+    n.cdg = [];
+    n.nextCd = 1;
+    n.attrs = f.attrs;
+    n.aexp = f.aexp;
+    n.day = today();
+    n.wfrom = today();
+    n.year = cur;
+    n.quests = (n.quests || []).filter(function (q) { return !q.done; });
+    (n.dailies || []).forEach(function (d) { d.done = false; });
+    if (n.food) n.food.paid = {};
+    S = normalize(n);
+    persistRaw();
+    if (syncOn) syncSoon();
+    hallIntro = card;
+    setTimeout(hallAnnounce, 300);
+  }
+
+  function hallAnnounce() {
+    var c = hallIntro;
+    if (!c) return;
+    if ($("dlg").open || document.getElementById("boot") || $("lv").classList.contains("on")) {
+      setTimeout(hallAnnounce, 700);
+      return;
+    }
+    hallIntro = null;
+    var d = openDialog(
+      '<p class="mono" style="color: #F87171; font-size: 18px; margin: 0 0 8px">[ REGRESSION ]</p>' +
+      '<p class="mono" style="margin: 0 0 8px">' + c.year + " has ended. You were Level " + c.level + ", Rank " + c.rank + ".</p>" +
+      '<p class="mono" style="font-size: 13px; color: var(--tx2); margin: 0 0 8px">Your level, EXP, gold and progress return to zero. Your skills, workouts, money records and setups stay. A record of this self now rests in a hall that is on no map.</p>' +
+      '<p class="mono" style="font-size: 12px; color: var(--mu); margin: 0 0 14px">To find it again, tap the hunter\'s avatar 7 times.</p>' +
+      '<div class="row"><button class="btn" id="hlgo">Enter the hall</button><button class="btn" id="hlok">Begin again</button></div>',
+      false
+    );
+    $("hlok").onclick = function () { d.close(); };
+    $("hlgo").onclick = function () { d.close(); location.hash = "#hall"; };
+  }
+
+  function hallStat(label, val) {
+    return '<div class="hl-s"><span class="lbl">' + label + '</span><b class="mono">' + val + "</b></div>";
+  }
+
+  function hallHtml() {
+    var h = '<div class="hl-intro"><div class="hl-t">THE HIDDEN HALL</div><p>Beneath the castle, the hunters you used to be are remembered.</p></div>';
+    if (!S.hall.length) return h + '<div class="card m-empty">The hall is silent. Nothing has fallen here yet.</div>';
+    h += '<div class="hl-list">';
+    S.hall.forEach(function (c) {
+      h += '<div class="hl-card ' + c.type + '"><div class="hl-top"><span class="hl-year">' + (c.year || "") + '</span><span class="hl-type">' + (c.type === "rebirth" ? "REBIRTH" : "REGRESSION") + "</span></div>" +
+        '<div class="hl-lv">Lv ' + c.level + ' <small>Rank ' + esc(c.rank) + (c.title ? " · " + esc(c.title) : "") + "</small></div>" +
+        '<div class="hl-grid">' +
+          hallStat("EXP earned", c.exp) + hallStat("Gold", c.gold) + hallStat("Quests", c.quests) + hallStat("Dailies", c.dailies) +
+          hallStat("Dungeons", c.dungeons) + hallStat("Bosses", c.bosses) + hallStat("Shadows", c.soldiers) + hallStat("Best streak", c.streak) +
+          hallStat("Titles", c.titles) + hallStat("Skills", c.skills) + hallStat("Workout days", c.workouts) + hallStat("Habits", c.habits) +
+          (c.rebirths ? hallStat("Rebirths", c.rebirths) : "") +
+        "</div>" +
+        '<div class="hl-at mono">Sealed ' + esc(c.at) + "</div></div>";
+    });
+    return h + "</div>";
   }
 
   function rollDay() {
@@ -6735,6 +6867,7 @@
   }
 
   var pages = {
+    hall: hallHtml,
     management: function () {
       var names = { workout: "Workout", muscles: "Muscles", money: "Money", habits: "Habits", food: "Food", shop: "Shop", skills: "Skill tree" };
       if (!names[mgmtTab]) return mgmtMenuHtml();
@@ -7969,7 +8102,7 @@
       var v;
       if (k === "workouts") v = mgWorkouts(b, L[k], R[k]);
       else if (k === "split" || k === "mis" || k === "skpaid") v = mgAtomic(b, L[k], R[k], nl);
-      else if ((k === "cdg" || k === "shop" || k === "shopLog" || k === "trees") && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
+      else if ((k === "cdg" || k === "shop" || k === "shopLog" || k === "trees" || k === "hall") && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
       else v = mgVal(b, L[k], R[k], nl);
       if (v !== undefined) out[k] = v;
     });
@@ -8445,6 +8578,10 @@
   function rebirthNow() {
     if (rebirthBlock()) return;
 
+    var hc = hallCard("rebirth");
+    hc.id = 100000 + (+S.year) * 100 + S.rebirths + 1;
+    hallPush(hc);
+
     S.rebirths++;
     S.rebirthAt = today();
 
@@ -8774,7 +8911,7 @@
     var M = S.mis;
     var dlg = $("dlg");
     if (!M || clockBad) return;
-    if (dlg.open || document.getElementById("boot") || $("lv").classList.contains("on")) {
+    if (dlg.open || hallIntro || document.getElementById("boot") || $("lv").classList.contains("on")) {
       setTimeout(missionAnnounce, 700);
       return;
     }
@@ -8851,6 +8988,7 @@
   }
 
   function render() {
+    checkNewYear();
     if (!clockBad) rollDay();
     resetRecurring();
     resetHabitSubs();
@@ -10133,6 +10271,20 @@
     hbHome();
     if (location.hash === "#management") render();
   });
+
+  (function () {
+    var taps = 0;
+    var timer = 0;
+    $("sAv").addEventListener("click", function () {
+      taps++;
+      clearTimeout(timer);
+      timer = setTimeout(function () { taps = 0; }, 3000);
+      if (taps >= 7) {
+        taps = 0;
+        location.hash = "#hall";
+      }
+    });
+  })();
 
   var lastPageHash = (location.hash || "#dashboard").slice(1);
 
