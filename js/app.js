@@ -593,6 +593,31 @@
     render();
   }
 
+  function hasLastYear() {
+    try {
+      return !!localStorage.getItem("soloSystem.lastYear");
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function exportLastYear() {
+    var raw = "";
+    try {
+      raw = localStorage.getItem("soloSystem.lastYear") || "";
+    } catch (e) {}
+    if (!raw) return toast("[ERROR] No saved copy found.");
+    var blob = new Blob([raw], { type: "application/json" });
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "solo-system-before-regression.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+    toast("[SYSTEM] Saved copy downloaded");
+  }
+
   var BASE_TITLE = document.title;
   var titleAlert = "";
   var installEvt = null;
@@ -3042,17 +3067,38 @@
       var hid = Math.floor(+c.id);
       if (!(hid >= 1) || hl.some(function (x) { return x.id === hid; })) return;
       var o = {
-        id: hid, type: c.type === "rebirth" ? "rebirth" : "regression", year: Math.floor(+c.year) || 0,
+        id: hid, type: c.type === "rebirth" ? "rebirth" : c.type === "year" ? "year" : "regression", year: Math.floor(+c.year) || 0,
         at: typeof c.at === "string" ? c.at.slice(0, 10) : "", rank: typeof c.rank === "string" ? c.rank.slice(0, 2) : "E",
         title: typeof c.title === "string" ? c.title.slice(0, 30) : ""
       };
       ["level", "exp", "gold", "quests", "dailies", "dungeons", "bosses", "soldiers", "streak", "titles", "skills", "workouts", "habits", "rebirths", "missions"].forEach(function (k) {
         o[k] = Math.max(0, Math.floor(+c[k]) || 0);
       });
+      o.attrs = {};
+      ATTRS.forEach(function (a) { o.attrs[a[0]] = Math.max(0, Math.floor(+(c.attrs && c.attrs[a[0]])) || 0); });
+      o.goals = (Array.isArray(c.goals) ? c.goals : []).slice(0, 3).filter(function (g) { return g && typeof g.t === "string" && g.t.trim(); }).map(function (g) {
+        return { t: g.t.trim().slice(0, 60), d: g.d ? 1 : 0 };
+      });
       hl.push(o);
     });
     hl.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id; });
     s.hall = hl;
+    var gl = s.goals && typeof s.goals === "object" ? s.goals : {};
+    var gitems = [];
+    var gmax = 0;
+    (Array.isArray(gl.items) ? gl.items : []).slice(0, 3).forEach(function (g) {
+      var gid = Math.floor(+g.id);
+      if (!g || typeof g.t !== "string" || !g.t.trim() || !(gid >= 1)) return;
+      gitems.push({ id: gid, t: g.t.trim().slice(0, 60), d: g.d ? 1 : 0 });
+      if (gid > gmax) gmax = gid;
+    });
+    s.goals = { year: /^\d{4}$/.test(String(gl.year)) ? String(gl.year) : "", items: gitems, next: Math.max(gmax + 1, Math.floor(+gl.next) || 1) };
+    var mh = [];
+    (Array.isArray(s.mhist) ? s.mhist : []).forEach(function (m) {
+      if (m && typeof m.d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(m.d) && !mh.some(function (x) { return x.d === m.d; })) mh.push({ d: m.d, ok: m.ok ? 1 : 0 });
+    });
+    mh.sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+    s.mhist = mh.slice(-60);
     s.year = /^\d{4}$/.test(String(s.year)) ? String(s.year) : String(typeof s.day === "string" && s.day.length >= 4 ? s.day.slice(0, 4) : today().slice(0, 4));
 
     if (DORDER.indexOf(s.rank) < 0) {
@@ -4540,7 +4586,9 @@
       id: 0, type: type, year: +S.year, at: today(), level: S.level, rank: S.rank, title: wt ? wt.name.slice(0, 30) : "",
       exp: S.total, gold: Math.max(0, S.gold), quests: S.doneQ, dailies: S.doneDy, dungeons: S.doneD, bosses: wins,
       soldiers: S.soldiers.length + owned, streak: S.longest, titles: Object.keys(S.titles).length, skills: S.doneCd,
-      workouts: S.wdays, habits: S.hCount, rebirths: S.rebirths, missions: S.mis ? S.mis.st : 0
+      workouts: S.wdays, habits: S.hCount, rebirths: S.rebirths, missions: S.mis ? S.mis.st : 0,
+      attrs: JSON.parse(JSON.stringify(S.attrs)),
+      goals: S.goals.items.map(function (g) { return { t: g.t, d: g.d }; })
     };
   }
 
@@ -4555,8 +4603,15 @@
     var cur = today().slice(0, 4);
     if (+S.year >= +cur) return;
     var ended = S.year;
+    try {
+      localStorage.setItem("soloSystem.lastYear", JSON.stringify(S));
+    } catch (e) {}
     if (S.rebirthAt && S.rebirthAt.slice(0, 4) === ended) {
+      var yc = hallCard("year");
+      yc.id = +ended;
+      hallPush(yc);
       S.year = cur;
+      S.goals = { year: cur, items: [], next: 1 };
       save();
       toast("[SYSTEM] A new year begins. Your rebirth carried you through.");
       return;
@@ -4587,6 +4642,7 @@
     n.day = today();
     n.wfrom = today();
     n.year = cur;
+    n.goals = { year: cur, items: [], next: 1 };
     n.quests = (n.quests || []).filter(function (q) { return !q.done; });
     (n.dailies || []).forEach(function (d) { d.done = false; });
     if (n.food) n.food.paid = {};
@@ -4608,7 +4664,7 @@
     var d = openDialog(
       '<p class="mono" style="color: #F87171; font-size: 18px; margin: 0 0 8px">[ REGRESSION ]</p>' +
       '<p class="mono" style="margin: 0 0 8px">' + c.year + " has ended. You were Level " + c.level + ", Rank " + c.rank + ".</p>" +
-      '<p class="mono" style="font-size: 13px; color: var(--tx2); margin: 0 0 8px">Your level, EXP, gold and progress return to zero. Your skills, workouts, money records and setups stay. A record of this self now rests in a hall that is on no map.</p>' +
+      '<p class="mono" style="font-size: 13px; color: var(--tx2); margin: 0 0 8px">Your level, EXP, gold and progress return to zero. Your skills, workouts, money records and setups stay. A record of this self now rests in a hall that is on no map. A safety copy of your old save is kept in Settings.</p>' +
       '<p class="mono" style="font-size: 12px; color: var(--mu); margin: 0 0 14px">To find it again, tap the hunter\'s avatar 7 times.</p>' +
       '<div class="row"><button class="btn" id="hlgo">Enter the hall</button><button class="btn" id="hlok">Begin again</button></div>',
       false
@@ -4652,7 +4708,7 @@
           ? "Your rebirth this year will carry you through. Your progress is safe."
           : "At 12:00 midnight, January 1, your level, EXP and gold return to zero. Everything you are now will rest in the Hidden Hall. " +
             (S.level >= REBIRTH_LEVEL ? "You can still be reborn before then to keep your progress." : "Rebirth needs Level " + REBIRTH_LEVEL + " (you are Level " + S.level + ").")) +
-      "</div></div>";
+      '</div><div class="row" style="margin-top: 10px"><button class="btn sm" data-regbk="1">Download a backup now</button></div></div>';
   }
 
   function regTick() {
@@ -4687,6 +4743,62 @@
 
   setInterval(regTick, 1000);
 
+  // ---- Yearly goals ----
+  function goalsHtml() {
+    var yr = String(new Date().getFullYear());
+    var G = S.goals;
+    var h = '<div class="card td"><div class="lbl" style="margin-bottom: 8px">Goals of ' + yr + "</div>";
+    G.items.forEach(function (g) {
+      h += '<div class="td-line"><label class="chip" style="flex: 1"><input type="checkbox" data-goal="' + g.id + '"' + (g.d ? " checked" : "") + "> " + esc(g.t) + "</label>" +
+        '<button class="m-x" data-goaldel="' + g.id + '" aria-label="Remove">✕</button></div>';
+    });
+    if (G.items.length < 3) {
+      h += '<div class="row" style="margin-top: 6px"><input id="goalT" type="text" maxlength="60" placeholder="' + (G.items.length ? "Another goal" : "Set your goals for the year (up to 3)") + '" style="flex: 1; min-width: 0">' +
+        '<button class="btn sm" id="goalAdd">Add</button></div>';
+    }
+    return h + '<p class="m-muted" style="margin: 8px 0 0">They are saved in the Hidden Hall when the year ends.</p></div>';
+  }
+
+  function goalAdd() {
+    var el = $("goalT");
+    var t = el ? el.value.trim() : "";
+    if (!t) return toast("[ERROR] Write the goal first.");
+    if (S.goals.items.length >= 3) return toast("[ERROR] Three goals per year.");
+    S.goals.items.push({ id: S.goals.next++, t: t.slice(0, 60), d: 0 });
+    if (!S.goals.year) S.goals.year = String(new Date().getFullYear());
+    save();
+    sfx("accept");
+    render();
+  }
+
+  // ---- Weekly review (Sunday and Monday) ----
+  function weeklyHtml() {
+    var dow = new Date().getDay();
+    if (dow !== 0 && dow !== 1) return "";
+    var g = 0, l = 0, act = 0, wk = 0, perfect = 0;
+    var from = localDay(-7);
+    for (var i = 1; i <= 7; i++) {
+      var r = reportDay(localDay(-i));
+      g += r.g;
+      l += r.l;
+      if (r.g > 0) act++;
+      if (r.w) wk++;
+      if (r.dn && r.dd >= r.dn) perfect++;
+    }
+    var mis = S.mhist.filter(function (m) { return m.d >= from && m.d < today() && m.ok; }).length;
+    var skills = 0;
+    S.trees.forEach(function (t) { t.nodes.forEach(function (n) { if (n.d && n.o && n.o >= from) skills++; }); });
+    var spent = S.shopLog.filter(function (e) { return e.on >= from; }).reduce(function (a, e) { return a + e.p; }, 0);
+    if (!g && !l && !mis && !skills) return "";
+    var pts = (act >= 5 ? 1 : 0) + (mis >= 5 ? 1 : 0) + (wk >= 3 ? 1 : 0);
+    var verdict = pts >= 3 ? "A strong week. Raise the bar." : pts === 2 ? "A solid week." : pts === 1 ? "An uneven week." : "A slow week. Start small tomorrow.";
+    var weak = act < 5 ? "Show up on more days." : mis < 5 ? "Clear the daily mission every day." : wk < 3 ? "Fit in a third workout." : "";
+    return '<div class="card td"><div class="lbl" style="margin-bottom: 8px">Weekly review</div>' +
+      '<div class="td-line mono" style="font-size: 13px">+' + g + (l ? " / -" + l : "") + " EXP · " + act + "/7 active days · " + wk + " workout day" + (wk === 1 ? "" : "s") + "</div>" +
+      '<div class="td-line mono" style="font-size: 13px">Missions ' + mis + "/7 · " + perfect + " perfect daily day" + (perfect === 1 ? "" : "s") + " · " + skills + " skill" + (skills === 1 ? "" : "s") + " mastered · " + spent + " gold spent</div>" +
+      '<div class="td-line"><b>' + verdict + "</b>" + (weak ? ' <span class="m-muted">' + weak + "</span>" : "") + "</div></div>";
+  }
+
   function hallStat(label, val) {
     return '<div class="hl-s"><span class="lbl">' + label + '</span><b class="mono">' + val + "</b></div>";
   }
@@ -4696,7 +4808,7 @@
     if (!S.hall.length) return h + '<div class="card m-empty">The hall is silent. Nothing has fallen here yet.</div>';
     h += '<div class="hl-list">';
     S.hall.forEach(function (c) {
-      h += '<div class="hl-card ' + c.type + '"><div class="hl-top"><span class="hl-year">' + (c.year || "") + '</span><span class="hl-type">' + (c.type === "rebirth" ? "REBIRTH" : "REGRESSION") + "</span></div>" +
+      h += '<div class="hl-card ' + c.type + '"><div class="hl-top"><span class="hl-year">' + (c.year || "") + '</span><span class="hl-type">' + (c.type === "rebirth" ? "REBIRTH" : c.type === "year" ? "YEAR'S END" : "REGRESSION") + "</span></div>" +
         '<div class="hl-lv">Lv ' + c.level + ' <small>Rank ' + esc(c.rank) + (c.title ? " · " + esc(c.title) : "") + "</small></div>" +
         '<div class="hl-grid">' +
           hallStat("EXP earned", c.exp) + hallStat("Gold", c.gold) + hallStat("Quests", c.quests) + hallStat("Dailies", c.dailies) +
@@ -4704,6 +4816,12 @@
           hallStat("Titles", c.titles) + hallStat("Skills", c.skills) + hallStat("Workout days", c.workouts) + hallStat("Habits", c.habits) +
           (c.rebirths ? hallStat("Rebirths", c.rebirths) : "") +
         "</div>" +
+        (c.attrs && ATTRS.some(function (a) { return c.attrs[a[0]]; })
+          ? '<div class="hl-at2">' + ATTRS.map(function (a) { return a[1].slice(0, 3).toUpperCase() + " <b>" + c.attrs[a[0]] + "</b>"; }).join(" · ") + "</div>"
+          : "") +
+        (c.goals && c.goals.length
+          ? '<div class="hl-goals"><div class="lbl">Goals of ' + c.year + "</div>" + c.goals.map(function (g) { return '<div class="' + (g.d ? "met" : "miss") + '">' + (g.d ? "✔ " : "✘ ") + esc(g.t) + "</div>"; }).join("") + "</div>"
+          : "") +
         '<div class="hl-at mono">Sealed ' + esc(c.at) + "</div></div>";
     });
     return h + "</div>";
@@ -6997,6 +7115,8 @@
 
         regCardHtml() +
         missionCardHtml() +
+        goalsHtml() +
+        weeklyHtml() +
         todayCardHtml() +
         reportHtml() +
 
@@ -7753,6 +7873,7 @@
           '<p class="mono" style="color: var(--mu); font-size: 12px; margin: 8px 0 0">' +
             notifyStatus() + " " + backupText() +
           "</p>" +
+          (hasLastYear() ? '<div class="row" style="margin-top: 8px"><button class="btn sm" id="lyd">Download last year\'s save</button></div>' : "") +
         "</div>" +
 
         installCard() +
@@ -8172,7 +8293,7 @@
       var b = B ? B[k] : undefined;
       var v;
       if (k === "workouts") v = mgWorkouts(b, L[k], R[k]);
-      else if (k === "split" || k === "mis" || k === "skpaid") v = mgAtomic(b, L[k], R[k], nl);
+      else if (k === "split" || k === "mis" || k === "skpaid" || k === "goals") v = mgAtomic(b, L[k], R[k], nl);
       else if ((k === "cdg" || k === "shop" || k === "shopLog" || k === "trees" || k === "hall") && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
       else v = mgVal(b, L[k], R[k], nl);
       if (v !== undefined) out[k] = v;
@@ -8911,6 +9032,10 @@
     if (!M || M.d !== t) {
       var lf = 0;
       var st = M ? M.st : 0;
+      if (M && M.d !== t && !S.mhist.some(function (x) { return x.d === M.d; })) {
+        S.mhist.push({ d: M.d, ok: M.ok ? 1 : 0 });
+        if (S.mhist.length > 60) S.mhist = S.mhist.slice(-60);
+      }
       if (M && !M.ok) {
         if (!isRest(M.d)) {
           lf = scaled(MIS_PEN);
@@ -9312,6 +9437,23 @@
       render();
     });
 
+    onEach(v, "#goalAdd", function () { goalAdd(); });
+    onEach(v, "[data-regbk]", function () { exportBackup(); });
+    onEach(v, "#lyd", function () { exportLastYear(); });
+    v.querySelectorAll("[data-goal]").forEach(function (c) {
+      c.onchange = function () {
+        var g = S.goals.items.filter(function (x) { return x.id === +c.dataset.goal; })[0];
+        if (!g) return;
+        g.d = c.checked ? 1 : 0;
+        save();
+        render();
+      };
+    });
+    onEach(v, "[data-goaldel]", function (b) {
+      S.goals.items = S.goals.items.filter(function (x) { return x.id !== +b.dataset.goaldel; });
+      save();
+      render();
+    });
     onEach(v, "#skTAdd", function () { skAddTree(); });
     onEach(v, "[data-skfold]", function (b) { skClosed[b.dataset.skfold] = !skClosed[b.dataset.skfold]; render(); });
     onEach(v, "[data-skpin]", function (b) {
