@@ -4617,6 +4617,76 @@
     $("hlgo").onclick = function () { d.close(); location.hash = "#hall"; };
   }
 
+  var REG_DAYS = 7;
+  var regFired = false;
+
+  function regLeft() {
+    var n = new Date();
+    return new Date(n.getFullYear() + 1, 0, 1).getTime() - Date.now();
+  }
+
+  function regShow() {
+    return !clockBad && regLeft() <= REG_DAYS * 864e5 && +S.year >= new Date().getFullYear();
+  }
+
+  function regFmt(ms, full) {
+    var t = Math.max(0, Math.floor(ms / 1000));
+    var d = Math.floor(t / 86400);
+    var h = Math.floor((t % 86400) / 3600);
+    var m = Math.floor((t % 3600) / 60);
+    var sc = t % 60;
+    if (!full && d > 0) return d + "d " + h + "h";
+    return (d > 0 ? d + "d " : "") + pad2(h) + ":" + pad2(m) + ":" + pad2(sc);
+  }
+
+  function regCardHtml() {
+    if (!regShow()) return "";
+    var left = regLeft();
+    var protectedBy = S.rebirthAt && S.rebirthAt.slice(0, 4) === String(new Date().getFullYear());
+    var hot = left <= 864e5;
+    return '<div class="card reg-card' + (hot ? " hot" : "") + '">' +
+      '<div class="lbl" style="color: #F87171">[ REGRESSION ]</div>' +
+      '<div class="reg-t mono" id="regT">' + regFmt(left, true) + "</div>" +
+      '<div class="m-muted">' +
+        (protectedBy
+          ? "Your rebirth this year will carry you through. Your progress is safe."
+          : "At 12:00 midnight, January 1, your level, EXP and gold return to zero. Everything you are now will rest in the Hidden Hall. " +
+            (S.level >= REBIRTH_LEVEL ? "You can still be reborn before then to keep your progress." : "Rebirth needs Level " + REBIRTH_LEVEL + " (you are Level " + S.level + ").")) +
+      "</div></div>";
+  }
+
+  function regTick() {
+    var chip = document.getElementById("tReg");
+    if (!regShow()) {
+      if (chip) chip.style.display = "none";
+      return;
+    }
+    var left = regLeft();
+    if (left <= 0) {
+      if (!regFired) {
+        regFired = true;
+        render();
+      }
+      return;
+    }
+    regFired = false;
+    if (!chip) {
+      var host = $("tExp").parentNode;
+      chip = document.createElement("span");
+      chip.id = "tReg";
+      chip.className = "chip mono";
+      chip.style.color = "#F87171";
+      chip.title = "Regression countdown";
+      host.parentNode.insertBefore(chip, host.nextSibling);
+    }
+    chip.style.display = "";
+    chip.textContent = "⏳ " + regFmt(left, false);
+    var el = document.getElementById("regT");
+    if (el) el.textContent = regFmt(left, true);
+  }
+
+  setInterval(regTick, 1000);
+
   function hallStat(label, val) {
     return '<div class="hl-s"><span class="lbl">' + label + '</span><b class="mono">' + val + "</b></div>";
   }
@@ -6925,6 +6995,7 @@
           "</div>" +
         "</div>" +
 
+        regCardHtml() +
         missionCardHtml() +
         todayCardHtml() +
         reportHtml() +
