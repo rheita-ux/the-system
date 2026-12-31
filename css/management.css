@@ -1430,3 +1430,22 @@ nav a.sep {
 .sk-pop .sk-pop-h { display: flex; justify-content: space-between; align-items: flex-start; }
 .sk-pop .sk-pop-h b { overflow-wrap: anywhere; }
 .sk-pop .sk-btns { margin-top: 6px; }
+
+/* Hidden Hall */
+.p-hall { background: radial-gradient(ellipse at 50% 0%, rgba(120, 60, 200, 0.14), transparent 60%); }
+.hl-intro { text-align: center; margin: 6px 0 18px; }
+.hl-t { letter-spacing: 6px; font-size: 20px; color: #C4B5FD; text-shadow: 0 0 14px rgba(167, 139, 250, 0.6); }
+.hl-intro p { margin: 6px 0 0; color: var(--mu); font-style: italic; }
+.hl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.hl-card { border: 1px solid rgba(167, 139, 250, 0.45); border-radius: 14px; padding: 14px; background: linear-gradient(160deg, rgba(30, 20, 55, 0.85), rgba(8, 10, 20, 0.95)); box-shadow: 0 0 18px rgba(124, 58, 237, 0.18); }
+.hl-card.rebirth { border-color: rgba(250, 204, 21, 0.55); box-shadow: 0 0 18px rgba(250, 204, 21, 0.14); }
+.hl-top { display: flex; justify-content: space-between; align-items: baseline; }
+.hl-year { font-size: 26px; font-weight: 700; color: #E9D5FF; }
+.hl-type { font-size: 11px; letter-spacing: 3px; color: #F87171; }
+.hl-card.rebirth .hl-type { color: #FACC15; }
+.hl-lv { font-size: 22px; margin: 4px 0 10px; }
+.hl-lv small { font-size: 12px; color: var(--mu); margin-left: 6px; }
+.hl-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 12px; }
+.hl-s { display: flex; flex-direction: column; }
+.hl-s b { font-size: 15px; }
+.hl-at { margin-top: 12px; font-size: 11px; color: var(--mu); }
