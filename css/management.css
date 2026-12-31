@@ -1449,3 +1449,9 @@ nav a.sep {
 .hl-s { display: flex; flex-direction: column; }
 .hl-s b { font-size: 15px; }
 .hl-at { margin-top: 12px; font-size: 11px; color: var(--mu); }
+
+/* Regression countdown */
+.reg-card { border-color: rgba(248, 113, 113, 0.5); }
+.reg-card.hot { box-shadow: 0 0 18px rgba(248, 113, 113, 0.35); animation: regPulse 2s ease-in-out infinite; }
+.reg-t { font-size: 30px; color: #F87171; margin: 4px 0 8px; letter-spacing: 1px; }
+@keyframes regPulse { 50% { box-shadow: 0 0 6px rgba(248, 113, 113, 0.15); } }
