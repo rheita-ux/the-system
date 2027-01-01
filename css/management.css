@@ -1463,3 +1463,24 @@ nav a.sep {
 .hl-goals { margin-top: 12px; font-size: 13px; }
 .hl-goals .met { color: #4ADE80; }
 .hl-goals .miss { color: #F87171; }
+
+/* 100-day skill */
+.sp-what { font-size: 16px; font-weight: 700; color: #E9D5FF; margin: 2px 0 10px; }
+.sp-q { font-size: 13px; color: var(--mu); margin: 10px 0 8px; }
+.sp-done { margin-top: 10px; padding: 10px; border: 1px solid rgba(124, 58, 237, .4); border-radius: 8px; color: #C4B5FD; font-size: 13px; }
+.sp-no { background: transparent; }
+.sp-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.sp-bar i { display: block; height: 100%; background: linear-gradient(90deg, #7C3AED, #22D3EE); }
+.sp-grid { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; margin: 12px 0 4px; }
+.sp-grid span { aspect-ratio: 1; border-radius: 2px; background: rgba(255, 255, 255, .07); }
+.sp-grid span.on { background: #A78BFA; box-shadow: 0 0 4px rgba(167, 139, 250, .7); }
+.sp-skill, .sp-seal { text-align: center; }
+.sp-skill { border-color: #A78BFA; box-shadow: 0 0 24px rgba(124, 58, 237, .35); }
+.sp-glyph { font-size: 44px; color: #C4B5FD; text-shadow: 0 0 16px #7C3AED; }
+.sp-glyph.dim, .sp-sn.dim { color: #4B5563; text-shadow: none; }
+.sp-sn { font-size: 22px; font-weight: 800; letter-spacing: 1px; color: #E9D5FF; }
+.sp-rk { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--mu); margin: 4px 0 12px; }
+.sp-eff { text-align: left; font-size: 13px; line-height: 1.5; margin: 8px 0; padding: 10px; border-radius: 8px; background: rgba(124, 58, 237, .12); }
+.sp-on { margin-top: 12px; padding: 10px; border-radius: 8px; font-weight: 800; letter-spacing: 1px; color: #22D3EE; border: 1px solid #22D3EE; animation: spGlow 2s ease-in-out infinite; }
+.sp-nudge { border-color: rgba(167, 139, 250, .5); }
+@keyframes spGlow { 50% { box-shadow: 0 0 14px rgba(34, 211, 238, .5); } }
