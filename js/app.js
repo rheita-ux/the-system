@@ -7859,12 +7859,6 @@
         "</div>" +
 
         '<div class="card">' +
-          '<div class="lbl" style="margin-bottom: 8px">Emergency quests</div>' +
-          '<label class="chip"><input type="checkbox" id="emon"' + (S.emOff ? "" : " checked") + "> Surprise time-limited quests</label>" +
-          '<p class="m-muted" style="margin: 8px 0 0">They only ask for a quest, daily or habit you can do right then, never a workout. The daily mission stays on either way.</p>' +
-        "</div>" +
-
-        '<div class="card">' +
           '<div class="lbl" style="margin-bottom: 8px">Alerts and backup</div>' +
           '<div class="row">' +
             '<label class="chip"><input type="checkbox" id="ntf"' + (S.notify ? " checked" : "") + "> Timer alerts (notify when time is up)</label>" +
@@ -9020,6 +9014,11 @@
   }
 
   function updateMission() {
+    if (S.mis) S.mis = null;
+    return;
+  }
+
+  function updateMissionOld() {
     if (clockBad) return;
     var t = today();
     var M = S.mis;
@@ -9153,6 +9152,10 @@
   }
 
   function missionCardHtml() {
+    return "";
+  }
+
+  function missionCardHtmlOld() {
     var M = S.mis;
     if (!M || M.d !== today()) return "";
     var dl = misDelta(M.k, M.b);
@@ -10183,7 +10186,7 @@
       };
     }
 
-    var emBox = $("emon");
+    var emBox = null;
     if (emBox) {
       emBox.onchange = function () {
         S.emOff = !emBox.checked;
