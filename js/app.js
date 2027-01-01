@@ -237,6 +237,7 @@
     ["quests", "Quests", ["quests"], ""],
     ["dungeons", "Challenges", ["dungeons", "bosses"], ""],
     ["attributes", "Hunter", ["attributes", "arise", "titles", "rebirth"], ""],
+    ["skill", "Skill", ["skill"], ""],
     ["management", "Management", ["management"], ""],
     ["statistics", "Statistics", ["statistics"], "sys sep"],
     ["settings", "Settings", ["settings"], "sys"]
@@ -252,6 +253,7 @@
     ["arise", "Arise"],
     ["titles", "Titles"],
     ["rebirth", "Rebirth"],
+    ["skill", "Skill"],
     ["management", "Management"],
     ["statistics", "Statistics"],
     ["settings", "Settings"],
@@ -3092,6 +3094,20 @@
       gitems.push({ id: gid, t: g.t.trim().slice(0, 60), d: g.d ? 1 : 0 });
       if (gid > gmax) gmax = gid;
     });
+    var sp0 = s.sp && typeof s.sp === "object" ? s.sp : {};
+    s.sp = {
+      t: typeof sp0.t === "string" ? sp0.t.trim().slice(0, 80) : "",
+      last: /^\d{4}-\d{2}-\d{2}$/.test(String(sp0.last)) ? sp0.last : "",
+      st: Math.max(0, Math.min(100, Math.floor(+sp0.st) || 0)),
+      best: Math.max(0, Math.min(100, Math.floor(+sp0.best) || 0)),
+      tries: Math.max(0, Math.floor(+sp0.tries) || 0),
+      got: sp0.got ? 1 : 0,
+      gotAt: /^\d{4}-\d{2}-\d{2}$/.test(String(sp0.gotAt)) ? sp0.gotAt : "",
+      until: Math.max(0, Math.floor(+sp0.until) || 0),
+      used: /^\d{4}-\d{2}-\d{2}$/.test(String(sp0.used)) ? sp0.used : "",
+      start: /^\d{4}-\d{2}-\d{2}$/.test(String(sp0.start)) ? sp0.start : ""
+    };
+    if (s.sp.st > s.sp.best) s.sp.best = s.sp.st;
     s.goals = { year: /^\d{4}$/.test(String(gl.year)) ? String(gl.year) : "", items: gitems, next: Math.max(gmax + 1, Math.floor(+gl.next) || 1) };
     var mh = [];
     (Array.isArray(s.mhist) ? s.mhist : []).forEach(function (m) {
@@ -4771,6 +4787,138 @@
     render();
   }
 
+  // ---- Skill page ----
+  function spRoll() {
+    var P = S.sp;
+    if (clockBad || !P.t || P.got) return;
+    if (P.st > 0 && P.last && P.last < yesterday()) {
+      P.st = 0;
+      P.tries++;
+      P.start = "";
+      save();
+    }
+  }
+
+  function spAnswer(yes) {
+    var P = S.sp;
+    if (!P.t || P.got || clockBad || P.last === today()) return;
+    P.last = today();
+    if (yes) {
+      if (!P.st) P.start = today();
+      P.st++;
+      if (P.st > P.best) P.best = P.st;
+      if (P.st >= 100) {
+        P.got = 1;
+        P.gotAt = today();
+        save();
+        sfx("accept");
+        render();
+        overlay("✦", "SKILL ACQUIRED", "Monarch's Domain");
+        return;
+      }
+      sfx("accept");
+      toast("[SKILL] Day " + P.st + " of 100. The seal weakens.");
+    } else {
+      P.st = 0;
+      P.tries++;
+      P.start = "";
+      sfx("error");
+      toast("[SKILL] The streak is broken. Begin again tomorrow.");
+    }
+    save();
+    render();
+  }
+
+  function spBegin() {
+    var el = $("spT");
+    var t = el ? el.value.trim() : "";
+    if (!t) return toast("[ERROR] Write what you will do for 100 days.");
+    S.sp.t = t.slice(0, 80);
+    S.sp.st = 0;
+    S.sp.last = "";
+    S.sp.start = "";
+    save();
+    sfx("accept");
+    render();
+  }
+
+  function spChange() {
+    if (!confirm("Change the commitment? Your streak goes back to 0.")) return;
+    S.sp.t = "";
+    S.sp.st = 0;
+    S.sp.last = "";
+    S.sp.start = "";
+    save();
+    render();
+  }
+
+  function spUse() {
+    var P = S.sp;
+    if (!P.got || P.used === today() || domainOn()) return;
+    P.used = today();
+    P.until = Date.now() + 3600000;
+    save();
+    sfx("accept");
+    toast("[SKILL] Domain Expansion. EXP x2.25 for one hour.");
+    render();
+  }
+
+  function hhmm(ms) {
+    var d = new Date(ms);
+    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+
+  function spAskHtml() {
+    var P = S.sp;
+    if (P.last === today()) {
+      return '<div class="sp-done">' + (P.st ? "Logged for today. Day " + P.st + " of 100." : "Logged for today. Start again tomorrow.") + "</div>";
+    }
+    return '<div class="sp-q">Did you do it today?</div><div class="row">' +
+      '<button class="btn" data-sp="yes">Yes</button><button class="btn sm sp-no" data-sp="no">No</button></div>';
+  }
+
+  function skillNudgeHtml() {
+    var P = S.sp;
+    if (!P.t || P.got || P.last === today()) return "";
+    return '<div class="card sp-nudge"><div class="lbl" style="margin-bottom: 6px">Skill · Day ' + (P.st + 1) + " of 100</div>" +
+      '<div class="sp-what">' + esc(P.t) + "</div>" + spAskHtml() + "</div>";
+  }
+
+  function skillHtml() {
+    var P = S.sp;
+    var h = '<div class="sp">';
+    if (P.got) {
+      var on = domainOn();
+      var can = P.used !== today();
+      h += '<div class="card sp-skill"><div class="sp-glyph">✦</div>' +
+        '<div class="sp-sn">Monarch\'s Domain</div><div class="sp-rk">Unique skill · Acquired ' + esc(P.gotAt) + "</div>" +
+        '<div class="sp-eff"><b>Passive · Sovereign\'s Will</b><br>+25% EXP from everything you earn, permanently.</div>' +
+        '<div class="sp-eff"><b>Active · Domain Expansion</b><br>For one hour, every EXP you earn is multiplied by 2.25. Usable once a day.</div>' +
+        (on ? '<div class="sp-on">DOMAIN ACTIVE until ' + hhmm(P.until) + "</div>" :
+          '<button class="btn" data-sp="use"' + (can ? "" : " disabled") + ">" + (can ? "Expand the Domain" : "Recharging, ready tomorrow") + "</button>") +
+        '</div><div class="card"><div class="lbl">The 100 days</div><p class="m-muted" style="margin: 6px 0 0">Done: "' + esc(P.t) + '". Attempts: ' + (P.tries + 1) + ".</p></div>";
+    } else if (!P.t) {
+      h += '<div class="card"><div class="lbl" style="margin-bottom: 8px">Forge a skill</div>' +
+        '<p class="m-muted" style="margin: 0 0 10px">Pick one thing and do it every day for 100 days in a row. Each day you answer Yes or No. A No, or a missed day, sends the streak back to 0. Reach 100 and a powerful skill is yours.</p>' +
+        '<div class="row"><input id="spT" type="text" maxlength="80" placeholder="e.g. 50 push-ups, read 10 pages, wake at 5am" style="flex: 1; min-width: 0">' +
+        '<button class="btn sm" id="spGo">Begin</button></div></div>' + spSealHtml();
+    } else {
+      h += '<div class="card"><div class="lbl" style="margin-bottom: 4px">Day ' + P.st + ' of 100</div>' +
+        '<div class="sp-what">' + esc(P.t) + "</div>" +
+        '<div class="sp-bar"><i style="width:' + P.st + '%"></i></div>' +
+        '<div class="sp-grid">';
+      for (var i = 1; i <= 100; i++) h += '<span class="' + (i <= P.st ? "on" : "") + '"></span>';
+      h += "</div>" + spAskHtml() +
+        '<p class="m-muted" style="margin: 10px 0 0">Best run: ' + P.best + " · Restarts: " + P.tries + ' · <a href="#skill" id="spChg">Change commitment</a></p></div>' + spSealHtml();
+    }
+    return h + "</div>";
+  }
+
+  function spSealHtml() {
+    return '<div class="card sp-seal"><div class="sp-glyph dim">?</div><div class="sp-sn dim">??????? ????</div>' +
+      '<div class="sp-rk">Sealed unique skill</div><p class="m-muted" style="margin: 6px 0 0">Its power is hidden until you finish the 100 days.</p></div>';
+  }
+
   // ---- Weekly review (Sunday and Monday) ----
   function weeklyHtml() {
     var dow = new Date().getDay();
@@ -4931,9 +5079,20 @@
     return S.xlog[t];
   }
 
+  // ---- The 100-day skill: Monarch's Domain ----
+  function domainOn() {
+    return !!(S.sp && S.sp.got && Date.now() < S.sp.until);
+  }
+
+  function skillBonus(n) {
+    if (!S.sp || !S.sp.got || !(n > 0)) return 0;
+    return Math.floor(n * (0.25 + (domainOn() ? 1 : 0)));
+  }
+
   function gain(n) {
     var ups = 0;
     var gv = (n / rmult()) * GOLD_RATE + (S.gf || 0);
+    n += skillBonus(n);
     var gi = Math.floor(gv);
     S.gf = gv - gi;
     S.gold = (S.gold || 0) + gi;
@@ -4961,9 +5120,11 @@
   }
 
   function lose(n, keepTotal) {
+    var n0 = n;
+    if (!keepTotal) n += skillBonus(n);
     xlogDay().l += n;
     if (!keepTotal) {
-      var gv = (S.gf || 0) - (n / rmult()) * GOLD_RATE;
+      var gv = (S.gf || 0) - (n0 / rmult()) * GOLD_RATE;
       var gi = Math.floor(gv);
       S.gf = gv - gi;
       S.gold = Math.max(0, (S.gold || 0) + gi);
@@ -7056,6 +7217,7 @@
 
   var pages = {
     hall: hallHtml,
+    skill: skillHtml,
     management: function () {
       var names = { workout: "Workout", muscles: "Muscles", money: "Money", habits: "Habits", food: "Food", shop: "Shop", skills: "Skill tree" };
       if (!names[mgmtTab]) return mgmtMenuHtml();
@@ -7114,7 +7276,7 @@
         "</div>" +
 
         regCardHtml() +
-        missionCardHtml() +
+        skillNudgeHtml() +
         goalsHtml() +
         weeklyHtml() +
         todayCardHtml() +
@@ -8292,7 +8454,7 @@
       var v;
       if (yearSplit && !SHARED[k]) v = winner[k];
       else if (k === "workouts") v = mgWorkouts(b, L[k], R[k]);
-      else if (k === "split" || k === "mis" || k === "skpaid" || k === "goals") v = mgAtomic(b, L[k], R[k], nl);
+      else if (k === "split" || k === "mis" || k === "skpaid" || k === "goals" || k === "sp") v = mgAtomic(b, L[k], R[k], nl);
       else if ((k === "cdg" || k === "shop" || k === "shopLog" || k === "trees" || k === "hall") && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
       else v = mgVal(b, L[k], R[k], nl);
       if (v !== undefined) out[k] = v;
@@ -9199,6 +9361,7 @@
     checkOverdue();
     updateWorkoutXp();
     updateMission();
+    spRoll();
     evaluateBoss();
     ensureTrial();
     updateTrials();
@@ -9446,6 +9609,13 @@
     });
 
     onEach(v, "#goalAdd", function () { goalAdd(); });
+    onEach(v, "#spGo", function () { spBegin(); });
+    onEach(v, "#spChg", function () { spChange(); });
+    onEach(v, "[data-sp]", function (b) {
+      var a = b.dataset.sp;
+      if (a === "use") spUse();
+      else spAnswer(a === "yes");
+    });
     onEach(v, "[data-regbk]", function () { exportBackup(); });
     onEach(v, "#lyd", function () { exportLastYear(); });
     v.querySelectorAll("[data-goal]").forEach(function (c) {
