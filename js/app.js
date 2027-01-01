@@ -3708,7 +3708,7 @@
         : null;
     s.food = fd;
 
-    s.gold = typeof s.gold === "number" && isFinite(s.gold) ? Math.max(-100000, Math.min(1e9, Math.floor(s.gold))) : 0;
+    s.gold = typeof s.gold === "number" && isFinite(s.gold) ? Math.max(0, Math.min(1e9, Math.floor(s.gold))) : 0;
     s.gf = typeof s.gf === "number" && s.gf >= 0 && s.gf < 1 ? s.gf : 0;
     var shp = Array.isArray(s.shop) ? s.shop : [];
     var shpOut = [];
@@ -4966,7 +4966,7 @@
       var gv = (S.gf || 0) - (n / rmult()) * GOLD_RATE;
       var gi = Math.floor(gv);
       S.gf = gv - gi;
-      S.gold = (S.gold || 0) + gi;
+      S.gold = Math.max(0, (S.gold || 0) + gi);
     }
     S.exp -= n;
 
@@ -8286,20 +8286,25 @@
     var nl = (local.updatedAt || 0) >= (remote.updatedAt || 0);
     var L = mgClone(local), R = mgClone(remote), B = base ? mgClone(base) : null;
     var out = {}, seen = {};
+    var yl = +L.year || 0, yr = +R.year || 0;
+    var yearSplit = yl !== yr;
+    var winner = yl > yr ? L : R;
+    var SHARED = { workouts: 1, trees: 1, shop: 1, hall: 1, skpaid: 1 };
 
     Object.keys(L).concat(Object.keys(R)).forEach(function (k) {
       if (seen[k] || k === "updatedAt") return;
       seen[k] = true;
       var b = B ? B[k] : undefined;
       var v;
-      if (k === "workouts") v = mgWorkouts(b, L[k], R[k]);
+      if (yearSplit && !SHARED[k]) v = winner[k];
+      else if (k === "workouts") v = mgWorkouts(b, L[k], R[k]);
       else if (k === "split" || k === "mis" || k === "skpaid" || k === "goals") v = mgAtomic(b, L[k], R[k], nl);
       else if ((k === "cdg" || k === "shop" || k === "shopLog" || k === "trees" || k === "hall") && Array.isArray(L[k]) && Array.isArray(R[k]) && L[k].concat(R[k]).every(mgHasId)) v = mgIds(Array.isArray(b) ? b : undefined, L[k], R[k], nl, mgAtomic);
       else v = mgVal(b, L[k], R[k], nl);
       if (v !== undefined) out[k] = v;
     });
 
-    if (B && L.rebirths === R.rebirths && L.rebirths === B.rebirths) {
+    if (!yearSplit && B && L.rebirths === R.rebirths && L.rebirths === B.rebirths) {
       var pB = poolXp(B.level, B.exp), pL = poolXp(L.level, L.exp), pR = poolXp(R.level, R.exp);
       if (pL !== pB && pR !== pB) {
         var lx = mgSplitPool(mgDelta(pB, pL, pR), need);
@@ -8327,7 +8332,7 @@
       }
     }
 
-    if (B && typeof B.gold === "number" && mgBothChanged(B.gold, L.gold, R.gold)) out.gold = B.gold + (L.gold - B.gold) + (R.gold - B.gold);
+    if (!yearSplit && B && typeof B.gold === "number" && mgBothChanged(B.gold, L.gold, R.gold)) out.gold = Math.max(0, B.gold + (L.gold - B.gold) + (R.gold - B.gold));
 
     out.updatedAt = Math.max(Date.now(), (L.updatedAt || 0) + 1, (R.updatedAt || 0) + 1);
     return out;
